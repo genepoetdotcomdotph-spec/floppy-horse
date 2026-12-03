@@ -18,7 +18,7 @@
 //   progress {id, correct, wrongCount, phase, riseIn, flops}
 //   pose {id, parts}
 //   results {rows:[{id,name,lane,place,wpm,accuracy,flops,dnf,distance,bot,left}]}
-//   error {reason}          'no-room' | 'full' | 'bad-name' | 'bad-message' | 'not-host'
+//   error {reason}          'no-room' | 'full' | 'racing' | 'bad-name' | 'bad-message' | 'not-host'
 export const MSG = {
   HELLO: 'hello', WELCOME: 'welcome', CREATE: 'create', JOIN: 'join', QUICK: 'quick', START: 'start',
   AGAIN: 'again', KEY: 'key', POSE: 'pose', LEAVE: 'leave', ROOM: 'room', COUNTDOWN: 'countdown',
