@@ -7,9 +7,9 @@ export const TRACK = { length: 100, laneWidth: 4, startX: -10, endX: 115, railOf
 
 export const HORSE = {
   // shape (metres)
-  torsoHalf: [0.8, 0.26, 0.28],
+  torsoHalf: [0.8, 0.26, 0.34],
   hipX: 0.62,          // hips this far in front of / behind the torso centre
-  hipZ: 0.36,          // half the stance width
+  hipZ: 0.45,          // half the stance width
   upperLen: 0.5,
   lowerLen: 0.5,
   legHalfWidth: 0.07,
@@ -33,7 +33,7 @@ export const HORSE = {
   // leg moves. Each pose is where the hoof goes relative to the hip:
   // x = metres forward of the hip, reach = metres below the hip.
   standReach: 0.96,     // slightly crouched, so a stomp can press down further
-  liftX: 0.30, liftRise: 0.30,
+  liftX: 0.30, liftRise: 0.30, liftTime: 0.12,
   plantX: 0.45,         // a stomp plants the hoof this far forward...
   pushX: -0.40,         // ...and drags it this far back
   press: 0.05,          // how much deeper than standing the kick presses
@@ -41,6 +41,11 @@ export const HORSE = {
   recoverTime: 0.18,    // leg sliding back under the body after the kick
   glideTail: 0.20,      // other hooves keep gliding this long after a kick ends
   kickFriction: 3.0,
+  // balance: standing legs change length a little to keep the body level
+  diagonalShift: 0.07,  // the leg opposite a lifted leg crouches this much
+  weightShift: 0.12,   // standing hooves step this far toward a lifted front leg (or away from a lifted back leg), moving the body's weight off it
+  levelGain: 0.5,       // extra crouch/stretch per metre of corner height error
+  levelMax: 0.10,
   // fall + get-up
   fallenDelay: 1.0,
   downUpDot: 0.6,        // leaning further than this counts as down...

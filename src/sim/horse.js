@@ -21,6 +21,19 @@ export function qrot(q, v) {
     z: iz * w + iw * -z + ix * -y - iy * -x,
   };
 }
+export function slerp(a, b, t) {
+  let d = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+  let bx = b.x, by = b.y, bz = b.z, bw = b.w;
+  if (d < 0) { d = -d; bx = -bx; by = -by; bz = -bz; bw = -bw; }
+  let k0 = 1 - t, k1 = t;
+  if (d < 0.9995) {
+    const th = Math.acos(d), s = Math.sin(th);
+    k0 = Math.sin((1 - t) * th) / s; k1 = Math.sin(t * th) / s;
+  }
+  const o = { x: a.x * k0 + bx * k1, y: a.y * k0 + by * k1, z: a.z * k0 + bz * k1, w: a.w * k0 + bw * k1 };
+  const n = Math.hypot(o.x, o.y, o.z, o.w);
+  return { x: o.x / n, y: o.y / n, z: o.z / n, w: o.w / n };
+}
 export function qaxis(ax, ay, az, angle) {
   const s = Math.sin(angle / 2);
   return { x: ax * s, y: ay * s, z: az * s, w: Math.cos(angle / 2) };
@@ -42,16 +55,19 @@ const FIXED_PARTS = [
   { name: 'head', size: [0.5, 0.24, 0.22], offset: [1.14, 0.72, 0], tilt: -0.5 },
 ];
 
-const LEG_OFFSET = {
+const legOffsets = () => ({
   FL: [H.hipX, -H.hipZ], FR: [H.hipX, H.hipZ],
   BL: [-H.hipX, -H.hipZ], BR: [-H.hipX, H.hipZ],
-};
+});
 
 function aim(L, x, reach) {
+  L.reach = null; L.shift = null;
   const a = legAngles(x, reach);
   L.hip.configureMotorPosition(a.hip, H.hipStiffness, H.hipDamping);
   L.knee.configureMotorPosition(a.knee, H.kneeStiffness, H.kneeDamping);
 }
+
+const DIAGONAL = { FL: 'BR', BR: 'FL', FR: 'BL', BL: 'FR' };
 
 export function createHorse(RAPIER, world, { index, z, x = 0 }) {
   // A horse's own parts never collide with each other, only with the world and other horses.
@@ -59,6 +75,7 @@ export function createHorse(RAPIER, world, { index, z, x = 0 }) {
   const groups = (bit << 16) | (0xffff & ~bit);
 
   const bodies = [];
+  const LEG_OFFSET = legOffsets();
   const y0 = standY();
   const stand = legAngles(0, H.standReach);
   const torso = world.createRigidBody(
@@ -112,7 +129,7 @@ export function createHorse(RAPIER, world, { index, z, x = 0 }) {
     aim(legs[name], 0, H.standReach);
   }
 
-  let glide = 0, kickFlip = false;
+  let glide = 0, kickFlip = false, settle = 0;
   // canonical standing pose of every body, relative to the torso
   const home = bodies.map(b => {
     const t = b.translation(), r = b.rotation();
@@ -166,8 +183,7 @@ export function createHorse(RAPIER, world, { index, z, x = 0 }) {
       horse.taps++;
       for (const b of bodies) b.wakeUp();
       if (action === 'lift' && L.state === 'down') {
-        L.state = 'lifted'; L.phase = 'idle';
-        aim(L, H.liftX, H.standReach - H.liftRise);
+        L.state = 'lifted'; L.phase = 'raise'; L.t = 0;
         horse.events.push('lift');
       } else if (action === 'stomp' && L.state === 'lifted') {
         L.state = 'down'; L.phase = 'push'; L.t = 0;
@@ -193,12 +209,36 @@ export function createHorse(RAPIER, world, { index, z, x = 0 }) {
       if (horse.getUpMeter >= 1 - 1e-9) {
         const t = torso.translation();
         horse.gettingUp = true; horse.getUpMeter = 1;
-        rise = { t: 0, x: Math.min(t.x, fallX), z: t.z }; // never gain ground by falling
+        const r = torso.rotation();
+        // never gain ground by falling; end up back in the middle of your own lane
+        rise = { t: 0, x: Math.min(t.x, fallX), z, p0: { x: t.x, y: t.y, z: t.z }, q0: { x: r.x, y: r.y, z: r.z, w: r.w } };
+        torso.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
         standLegs();
         horse.events.push('getup');
       }
     },
+    finishTime: null,
+    // Put the horse back on its feet at x in its own lane, as good as new.
+    resetAt(px) {
+      torso.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+      place(px, standY(), z);
+      downFor = 0; glide = 0; rise = null;
+      horse.fallen = false; horse.gettingUp = false; horse.getUpMeter = 0;
+    },
+    debugTeleport(px) { horse.resetAt(px); },
+    // True if any part has left the world or gone non-finite.
+    isLost(bounds) {
+      for (const b of bodies) {
+        const t = b.translation();
+        if (!Number.isFinite(t.x + t.y + t.z) || t.y < -5 || t.y > 30
+          || t.x < bounds.minX || t.x > bounds.maxX || Math.abs(t.z) > bounds.maxZ) return true;
+        const v = b.linvel();
+        if (!Number.isFinite(v.x + v.y + v.z)) return true;
+      }
+      return false;
+    },
     debugTopple({ roll = Math.PI, pitch = 0 } = {}) {
+      torso.setBodyType(RAPIER.RigidBodyType.Dynamic, true); rise = null;
       const t = torso.translation();
       place(t.x, 1.7, t.z, qmul(qaxis(1, 0, 0, roll), qaxis(0, 0, 1, pitch)));
       downFor = 0; horse.fallen = false; horse.gettingUp = false; horse.getUpMeter = 0;
@@ -209,18 +249,19 @@ export function createHorse(RAPIER, world, { index, z, x = 0 }) {
       const down = horse.upDot < H.downUpDot || ty_ < H.downHeight;
       if (horse.gettingUp) {
         // The one allowed assist: heave the body upright where it lies.
+        // The body is carried along a smooth path; the legs dangle and follow through their joints.
         rise.t += dt;
-        const k = rise.t / H.getUpTime;
-        const p = torso.translation(), q = torso.rotation();
-        const goalY = standY() + (k < 0.7 ? 0.25 : 0.02);
-        torso.setLinvel({ x: (rise.x - p.x) * 6, y: (goalY - p.y) * 6, z: (rise.z - p.z) * 6 }, true);
-        // rotation that takes the body from where it is to upright, facing down the track
-        let e = { x: -q.x, y: -q.y, z: -q.z, w: q.w };
-        if (e.w < 0) e = { x: -e.x, y: -e.y, z: -e.z, w: -e.w };
-        const sin = Math.hypot(e.x, e.y, e.z), ang = 2 * Math.atan2(sin, e.w);
-        const g = sin > 1e-6 ? Math.min(ang * 6, 5) / sin : 0;
-        torso.setAngvel({ x: e.x * g, y: e.y * g, z: e.z * g }, true);
+        const k = Math.min(1, rise.t / H.getUpTime);
+        const e = k * k * (3 - 2 * k);
+        const lift = Math.sin(Math.PI * Math.min(1, k * 1.25)) * 0.5;
+        torso.setNextKinematicTranslation({
+          x: rise.p0.x + (rise.x - rise.p0.x) * e,
+          y: rise.p0.y + (standY() + 0.04 - rise.p0.y) * e + lift,
+          z: rise.p0.z + (rise.z - rise.p0.z) * e,
+        });
+        torso.setNextKinematicRotation(slerp(rise.q0, { x: 0, y: 0, z: 0, w: 1 }, e));
         if (k >= 1) {
+          torso.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
           horse.gettingUp = false; horse.fallen = false; horse.getUpMeter = 0;
           downFor = 0; rise = null;
           for (const b of bodies) { b.setLinvel(ZERO, true); b.setAngvel(ZERO, true); }
@@ -238,7 +279,12 @@ export function createHorse(RAPIER, world, { index, z, x = 0 }) {
       let kicking = false;
       for (const n of LEGS) {
         const L = legs[n];
-        if (L.phase === 'push') {
+        if (L.phase === 'raise') {
+          L.t += dt;
+          const k = Math.min(1, L.t / H.liftTime);
+          aim(L, H.liftX * k, H.standReach - H.liftRise * k);
+          if (k >= 1) L.phase = 'idle';
+        } else if (L.phase === 'push') {
           kicking = true;
           L.t += dt;
           const k = Math.min(1, L.t / H.pushTime);
@@ -249,6 +295,25 @@ export function createHorse(RAPIER, world, { index, z, x = 0 }) {
           const k = Math.min(1, L.t / H.recoverTime);
           aim(L, H.pushX * (1 - k), H.standReach);
           if (k >= 1) L.phase = 'idle';
+        }
+      }
+      // balance: a standing leg crouches when the opposite corner's leg is in the air,
+      // and legs stretch or crouch slightly to level the body.
+      const busy = LEGS.some(n => legs[n].state === 'lifted' || legs[n].phase !== 'idle');
+      if (busy) settle = 0.6; else settle = Math.max(0, settle - dt);
+      if (!horse.fallen && !horse.gettingUp && !down && settle > 0) {
+        const r = torso.rotation();
+        let shift = 0;
+        for (const n of LEGS) if (legs[n].state === 'lifted') shift += n[0] === 'F' ? H.weightShift : -H.weightShift;
+        for (const n of LEGS) {
+          const L = legs[n];
+          if (L.state !== 'down' || L.phase !== 'idle') continue;
+          const [ox, oz] = LEG_OFFSET[n];
+          const dy = qrot(r, { x: ox, y: 0, z: oz }).y;
+          const level = settle < 0.3 ? 0 : Math.max(-H.levelMax, Math.min(H.levelMax, H.levelGain * dy));
+          const ff = legs[DIAGONAL[n]].state === 'lifted' ? H.diagonalShift : 0;
+          const reach = Math.round((H.standReach - ff - level) * 200) / 200; // 5 mm steps so a resting horse can sleep
+          if (reach !== L.reach || shift !== L.shift) { aim(L, shift, reach); L.reach = reach; L.shift = shift; }
         }
       }
       glide = kicking ? H.glideTail : Math.max(0, glide - dt);
