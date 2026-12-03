@@ -5,18 +5,21 @@ import { pickText } from '../shared/texts.js';
 import { createBot, BOT_NAMES } from '../shared/bots.js';
 import { wpm, accuracy, looksPasted } from '../shared/stats.js';
 import {
-  MSG, MAX_PLAYERS, COUNTDOWN_MS, AFTER_WINNER_MS, GETUP_MS, EMPTY_ROOM_MS, MAX_WPM,
+  MSG, MAX_PLAYERS, COUNTDOWN_MS, AFTER_WINNER_MS, GETUP_MS, EMPTY_ROOM_MS, EMPTY_LOBBY_MS, MAX_RACE_MS, MAX_WPM,
 } from '../shared/protocol.js';
 
 const POSE_GAP_MS = 50;
 const MAX_POSE_PARTS = 16;
 const round1 = (n) => Math.round(n * 10) / 10;
+// How much later than the player's own clock the keys may reach us (network delay) before the result is
+// treated as having faked fast timestamps.
+const lagAllowed = (ms) => Math.max(3000, ms * 0.15);
 
 export function createRoom({ code, difficulty, kind, now = Date.now, rnd = Math.random, send, onResult = () => {}, onEmpty = () => {} }) {
   const players = new Map();      // id -> racer (people and computer horses), in join order
   const waiting = new Map();      // id -> name: joined a friend race mid-race, in the next round
   let emptySince = now(), emptied = false;
-  let lastResults = null;
+  let lastResults = null, everRaced = false;
 
   const room = {
     code, kind, difficulty, players,
@@ -52,6 +55,14 @@ export function createRoom({ code, difficulty, kind, now = Date.now, rnd = Math.
         else players.delete(id);
       }
       if (room.hostId === id) room.hostId = nextHost();
+      // the racers all left after the finish: whoever was waiting gets a fresh lobby to start from
+      if (room.phase === 'finished' && people().length === 0 && waiting.size > 0) {
+        players.clear();
+        for (const [wid, name] of waiting) addRacer(wid, name, false);
+        waiting.clear();
+        room.phase = 'lobby';
+        room.hostId = nextHost();
+      }
       if (people().length === 0 && waiting.size === 0) emptySince = now();
       broadcastRoom();
       if ((room.phase === 'running' || room.phase === 'countdown') && people().length === 0) end();
@@ -86,17 +97,20 @@ export function createRoom({ code, difficulty, kind, now = Date.now, rnd = Math.
       broadcastRoom();
     },
 
-    key(id, k, clientT) {
+    // n = the player's own key number, echoed back so their screen can check it against what it showed
+    key(id, k, clientT, n = null) {
       room.tick();
       const p = players.get(id);
       if (!p || p.bot || p.left || room.phase !== 'running') return;
-      if (typeof clientT !== 'number' || !Number.isFinite(clientT)) return;
+      const num = Number.isSafeInteger(n) ? n : null;
+      const valid = typeof clientT === 'number' && Number.isFinite(clientT) &&
+        (k === 'Backspace' || (typeof k === 'string' && k.length === 1));
+      if (!valid) return answer(p, num);
+      // the client's own timing, but never ahead of the server's clock and never before its last key;
       // a key that reached us after GO counts no earlier than GO, even if the player's clock thought it was early
-      if (k !== 'Backspace' && (typeof k !== 'string' || k.length !== 1)) return;
-      // the client's own timing, but never ahead of the server's clock and never before its last key
       const t = Math.max(p.lastKeyT, room.goAt, Math.min(now(), room.goAt + clientT));
       p.lastKeyT = t;
-      apply(p, k, t);
+      if (apply(p, k, t, num) === 'ignored') answer(p, num);
     },
 
     pose(id, parts) {
@@ -124,8 +138,10 @@ export function createRoom({ code, difficulty, kind, now = Date.now, rnd = Math.
           }
         }
         if (room.firstFinishAt !== null && t >= room.firstFinishAt + AFTER_WINNER_MS) end();
+        else if (t >= room.goAt + MAX_RACE_MS) end();
       }
-      if (emptySince !== null && !emptied && t - emptySince >= EMPTY_ROOM_MS) { emptied = true; onEmpty(); }
+      const keepFor = everRaced ? EMPTY_ROOM_MS : EMPTY_LOBBY_MS;
+      if (emptySince !== null && !emptied && t - emptySince >= keepFor) { emptied = true; onEmpty(); }
     },
   };
 
@@ -140,7 +156,7 @@ export function createRoom({ code, difficulty, kind, now = Date.now, rnd = Math.
     const taken = new Set([...players.values()].map(p => p.lane));
     let lane = 0;
     while (taken.has(lane)) lane++;
-    players.set(id, { id, name, lane, bot, left: false, typing: null, brain: null, lastKeyT: 0, finishAt: null, lastPoseAt: null });
+    players.set(id, { id, name, lane, bot, left: false, typing: null, brain: null, lastKeyT: 0, finishAt: null, finishHeardAt: null, lastPoseAt: null });
   }
 
   function begin() {
@@ -149,29 +165,38 @@ export function createRoom({ code, difficulty, kind, now = Date.now, rnd = Math.
     room.firstFinishAt = null;
     lastResults = null;
     room.phase = 'countdown';
+    everRaced = true;
     for (const p of players.values()) {
       p.typing = createTyping(room.text, { getUpMs: GETUP_MS });
       p.brain = p.bot ? createBot(room.text, { rnd, name: p.name }) : null;
-      p.lastKeyT = room.goAt; p.finishAt = null; p.lastPoseAt = null;
+      p.lastKeyT = room.goAt; p.finishAt = null; p.finishHeardAt = null; p.lastPoseAt = null;
     }
     for (const to of audience()) send(to, { type: MSG.COUNTDOWN, goIn: COUNTDOWN_MS });
     broadcastRoom();
   }
 
   // One key at server time t (ms since epoch). Typing times are kept as ms since GO.
-  function apply(p, k, t) {
-    const result = p.typing.key(k, t - room.goAt);
-    if (result === 'ignored') return;
+  function progress(p, n) {
     const ty = p.typing;
     const riseIn = ty.phase === 'rising' ? Math.max(0, room.goAt + ty.riseUntil - now()) : 0;
-    for (const to of audience()) {
-      send(to, { type: MSG.PROGRESS, id: p.id, correct: ty.correct, wrongCount: ty.wrong.length, phase: ty.phase, riseIn, flops: ty.flops });
-    }
+    return { type: MSG.PROGRESS, id: p.id, correct: ty.correct, wrongCount: ty.wrong.length, phase: ty.phase,
+      riseIn, riseAt: ty.phase === 'rising' ? ty.riseUntil : null, flops: ty.flops, n };
+  }
+  // tell only the player that a key of theirs changed nothing
+  function answer(p, n) { if (n !== null) send(p.id, progress(p, n)); }
+
+  function apply(p, k, t, n = null) {
+    const result = p.typing.key(k, t - room.goAt);
+    if (result === 'ignored') return result;
+    const msg = progress(p, null);
+    for (const to of audience()) send(to, to === p.id ? { ...msg, n } : msg);
     if (result === 'finished') {
       p.finishAt = t;
+      p.finishHeardAt = p.bot ? t : now();
       if (room.firstFinishAt === null) room.firstFinishAt = t;
       checkDone();
     }
+    return result;
   }
 
   function checkDone() {
@@ -196,13 +221,17 @@ export function createRoom({ code, difficulty, kind, now = Date.now, rnd = Math.
         id: p.id, name: p.name, lane: p.lane, place: i + 1,
         wpm: round1(wpm(ty.correct, ms)), accuracy: Math.round(accuracy(ty.correctKeystrokes, ty.keystrokes) * 1000) / 1000,
         flops: ty.flops, dnf, distance: ty.progress(), bot: p.bot, left: p.left,
-        raw: { wpm: wpm(ty.correct, ms), pasted: looksPasted(ty.charTimes) },
+        raw: {
+          wpm: wpm(ty.correct, ms), pasted: looksPasted(ty.charTimes),
+          // the keys reached us much later than the player's clock claims: the timestamps were faked
+          lagged: !dnf && p.finishHeardAt - p.finishAt > lagAllowed(p.finishHeardAt - room.goAt),
+        },
       };
     });
     for (const r of rows) {
       const { raw } = r;
       delete r.raw;
-      if (!r.bot && !r.dnf && !r.left && raw.wpm <= MAX_WPM && !raw.pasted) {
+      if (!r.bot && !r.dnf && !r.left && raw.wpm <= MAX_WPM && !raw.pasted && !raw.lagged) {
         onResult({ name: r.name, difficulty, wpm: r.wpm, accuracy: r.accuracy, at: endAt });
       }
     }

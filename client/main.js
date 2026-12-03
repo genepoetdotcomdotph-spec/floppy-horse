@@ -205,7 +205,8 @@ async function boot() {
     });
     S.welcomed.catch(() => {});
     net.on(MSG.ROOM, onRoom);
-    net.on(MSG.COUNTDOWN, (m) => { if (S.room?.waiting) return; S.goAt = performance.now() + m.goIn; });
+    // a countdown always means a new round for us (a waiting player is moved into it just before)
+    net.on(MSG.COUNTDOWN, (m) => { S.goAt = performance.now() + m.goIn; });
     net.on(MSG.GO, (m) => {
       if (!(S.round && S.mode === 'online' && S.phase === 'countdown')) return;
       S.goAt = Math.min(S.goAt ?? Infinity, performance.now());   // GO can't be later than when we hear it
@@ -218,6 +219,7 @@ async function boot() {
       if (m.reason === 'no-room') { S.room = null; message('ended', { emoji: '🏁' }); }
       else if (m.reason === 'full') message('full', { title: 'This race is full', text: 'Six horses already — ask for a new link, or try a Quick race.' });
       else if (m.reason === 'racing') message('racing', { emoji: '⏳' });
+      else if (m.reason === 'busy') message('busy', { emoji: '🐎', title: 'The stables are busy', text: 'Too many races are starting right now — try again in a moment.' });
     });
     net.send({ type: MSG.HELLO, name });
     S.welcomed.then(() => setNick(name), () => {});

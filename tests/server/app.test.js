@@ -198,3 +198,32 @@ test('closing a socket mid-race marks that player left for the others', async ()
   const room = await a.next(MSG.ROOM, m => m.players.some(p => p.id !== m.you && p.left));
   expect(room.phase).toBe('running');
 });
+
+// ---- review fixes ----
+test('a WebSocket upgrade to a strange path like // does not crash the server', async () => {
+  const net = await import('node:net');
+  await new Promise((ok) => {
+    const sock = net.connect(port, '127.0.0.1', () => {
+      sock.write('GET // HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n');
+    });
+    sock.on('close', ok); sock.on('error', ok);
+  });
+  expect((await get('/healthz')).status).toBe(200);
+});
+
+test('one socket sending a flood of CREATEs is told to slow down and makes only a few rooms', async () => {
+  const c = await hello('Flood');
+  for (let i = 0; i < 200; i++) c.send({ type: MSG.CREATE, difficulty: 'easy' });
+  await c.next(MSG.ERROR, (m) => m.reason === 'busy');
+  await wait(200);
+  expect(app.lobby.rooms.size).toBeLessThanOrEqual(10);
+});
+
+test('a flood of messages from one socket is dropped beyond the limit', async () => {
+  const c = await hello('Spammer');
+  for (let i = 0; i < 2000; i++) c.send({ type: MSG.PING });
+  await wait(400);
+  const pongs = c.inbox.filter(m => m.type === MSG.PONG).length;
+  expect(pongs).toBeGreaterThan(20);
+  expect(pongs).toBeLessThan(400);
+});

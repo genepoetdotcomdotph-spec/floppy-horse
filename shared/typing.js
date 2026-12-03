@@ -1,5 +1,8 @@
 // The typing rules, shared by the browser and the server so they can never disagree.
 // Time is passed in (ms) so the server can replay keys on its own clock.
+// A fallen horse holds at most this many red letters; more keys are ignored until Backspace.
+export const MAX_WRONG = 20;
+
 export function createTyping(text, { getUpMs = 1200 } = {}) {
   const ty = {
     text, correct: 0, wrong: '', phase: 'ok', riseUntil: null,
@@ -20,6 +23,7 @@ export function createTyping(text, { getUpMs = 1200 } = {}) {
         return 'fixed';
       }
       if (typeof k !== 'string' || k.length !== 1) return 'ignored';
+      if (ty.phase === 'flopped' && ty.wrong.length >= MAX_WRONG) return 'ignored';
       ty.keystrokes++; ty.charTimes.push(t);
       if (ty.phase === 'flopped') { ty.wrong += k; return 'wrong'; }
       if (k !== text[ty.correct]) {

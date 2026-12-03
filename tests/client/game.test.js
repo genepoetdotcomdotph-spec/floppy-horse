@@ -59,11 +59,11 @@ test('game: a typo flops the own horse and fixing it rises it after 1200 ms', ()
   expect(s.game.typing.correct).toBe(3);
 });
 
-test('game: keys are sent with ms since GO', () => {
+test('game: keys are sent with ms since GO and a key number', () => {
   const s = setup();
   s.clock.t = 1234; s.game.onKey('t');
   s.clock.t = 1300; s.game.onKey('Backspace');
-  expect(s.sent).toEqual([{ type: MSG.KEY, k: 't', t: 1234 }, { type: MSG.KEY, k: 'Backspace', t: 1300 }]);
+  expect(s.sent).toEqual([{ type: MSG.KEY, k: 't', t: 1234, n: 1 }, { type: MSG.KEY, k: 'Backspace', t: 1300, n: 2 }]);
 });
 
 test('game: poses are sent about every 66 ms, relative to the own lane, rounded', () => {
@@ -79,20 +79,20 @@ test('game: poses are sent about every 66 ms, relative to the own lane, rounded'
 test('game: server progress that agrees changes nothing', () => {
   const s = setup();
   typeStr(s, 'th');
-  s.game.onServerProgress({ id: 'me', correct: 1, wrongCount: 0, phase: 'ok', riseIn: 0, flops: 0 });
-  s.game.onServerProgress({ id: 'me', correct: 2, wrongCount: 0, phase: 'ok', riseIn: 0, flops: 0 });
+  s.game.onServerProgress({ id: 'me', correct: 1, wrongCount: 0, phase: 'ok', riseIn: 0, flops: 0, n: 1 });
+  s.game.onServerProgress({ id: 'me', correct: 2, wrongCount: 0, phase: 'ok', riseIn: 0, flops: 0, n: 2 });
   expect(s.game.typing.correct).toBe(2);
   expect(s.game.resyncs).toBe(0);
 });
 
-test('game: server progress that disagrees resets local typing to the server count', () => {
+test('game: server progress that disagrees resets local typing to the server state', () => {
   const s = setup();
   typeStr(s, 'the');
   s.horse.calls.length = 0;
-  // the server only accepted two letters, and says the horse is down
-  s.game.onServerProgress({ id: 'me', correct: 1, wrongCount: 0, phase: 'ok', riseIn: 0, flops: 0 });
-  s.game.onServerProgress({ id: 'me', correct: 2, wrongCount: 0, phase: 'ok', riseIn: 0, flops: 0 });
-  s.game.onServerProgress({ id: 'me', correct: 2, wrongCount: 1, phase: 'flopped', riseIn: 0, flops: 1 });
+  // the server says key 3 was a typo and the horse is down
+  s.game.onServerProgress({ id: 'me', correct: 1, wrongCount: 0, phase: 'ok', riseIn: 0, flops: 0, n: 1 });
+  s.game.onServerProgress({ id: 'me', correct: 2, wrongCount: 0, phase: 'ok', riseIn: 0, flops: 0, n: 2 });
+  s.game.onServerProgress({ id: 'me', correct: 2, wrongCount: 1, phase: 'flopped', riseIn: 0, flops: 1, n: 3 });
   expect(s.game.resyncs).toBe(1);
   expect(s.game.typing.correct).toBe(2);
   expect(s.game.typing.phase).toBe('flopped');
@@ -102,13 +102,40 @@ test('game: server progress that disagrees resets local typing to the server cou
   expect(s.horse.calls.at(-1)).toEqual(['rise', GETUP_MS]);
 });
 
-test('game: a lost key is caught when the server falls silent', () => {
+test('game: a network stall and a pause never roll your own typing back', () => {
+  const s = setup();
+  typeStr(s, 'the q');
+  for (let i = 0; i < 40; i++) { s.clock.t += 100; s.game.frame(); }   // 4 s, no answers at all
+  expect(s.game.typing.correct).toBe(5);
+  s.clock.t += 100;
+  expect(s.game.onKey('u')).toBe('correct');
+  // the delayed answers arrive and agree
+  for (let n = 1; n <= 6; n++) s.game.onServerProgress({ id: 'me', correct: n, wrongCount: 0, phase: 'ok', riseIn: 0, flops: 0, n });
+  expect(s.game.resyncs).toBe(0);
+  expect(s.game.typing.correct).toBe(6);
+});
+
+test('game: when the server disagrees about an early key, the keys typed since are replayed on top', () => {
   const s = setup();
   typeStr(s, 'th');
-  s.game.onServerProgress({ id: 'me', correct: 1, wrongCount: 0, phase: 'ok', riseIn: 0, flops: 0 });
-  s.clock.t += 2000; s.game.frame();
+  s.clock.t += 100; s.game.onKey('Backspace');   // locally ignored (nothing to delete)
+  typeStr(s, 'e q');                              // keys 4..6
+  expect(s.game.typing.correct).toBe(5);
+  // the server ignored key 1 (say it arrived as junk): it has 0 correct after key 1
+  s.game.onServerProgress({ id: 'me', correct: 0, wrongCount: 0, phase: 'ok', riseIn: 0, flops: 0, n: 1 });
   expect(s.game.resyncs).toBe(1);
-  expect(s.game.typing.correct).toBe(1);
+  // replaying 'h', Backspace, 'e', ' ', 'q' on 0 correct: 'h' is a typo, Backspace fixes it,
+  // and the rest land during the get-up, so are ignored
+  expect(s.game.typing.correct).toBe(0);
+  expect(s.game.typing.flops).toBe(1);
+  expect(s.game.typing.phase).toBe('rising');
+});
+
+test('game: answers for keys ignored locally match and cause no resync', () => {
+  const s = setup();
+  s.clock.t += 100; s.game.onKey('Backspace');
+  s.game.onServerProgress({ id: 'me', correct: 0, wrongCount: 0, phase: 'ok', riseIn: 0, flops: 0, n: 1 });
+  expect(s.game.resyncs).toBe(0);
 });
 
 test('game: progress for others updates standings and drives server bots', () => {

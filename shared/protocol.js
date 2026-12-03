@@ -7,7 +7,7 @@
 //   quick {}                join the quick-race waiting room
 //   start {}                host only, in the lobby
 //   again {}                host only, after the finish: same group, new text
-//   key {k, t}              one key ('a' or 'Backspace'); t = ms since GO on the client's clock
+//   key {k, t, n}           one key ('a' or 'Backspace'); t = ms since GO on the client's clock; n = key number 1, 2, 3…
 //   pose {parts}            own horse body pose, ~15 per second
 //   leave {}
 //   ping {}                 heartbeat every 2 s; answered with pong {}
@@ -16,10 +16,11 @@
 //   room {code, kind, difficulty, phase, hostId, you, waiting, players:[{id,name,lane,bot,left}]}
 //   countdown {goIn}        ms until GO
 //   go {text}
-//   progress {id, correct, wrongCount, phase, riseIn, flops}
+//   progress {id, correct, wrongCount, phase, riseIn, riseAt, flops, n}
+//                           n (own keys only) = which key this answers; every key is answered to its sender
 //   pose {id, parts}
 //   results {rows:[{id,name,lane,place,wpm,accuracy,flops,dnf,distance,bot,left}]}
-//   error {reason}          'no-room' | 'full' | 'racing' | 'bad-name' | 'bad-message' | 'not-host'
+//   error {reason}          'no-room' | 'full' | 'racing' | 'bad-name' | 'bad-message' | 'not-host' | 'busy'
 export const MSG = {
   HELLO: 'hello', WELCOME: 'welcome', CREATE: 'create', JOIN: 'join', QUICK: 'quick', START: 'start',
   AGAIN: 'again', KEY: 'key', POSE: 'pose', LEAVE: 'leave', ROOM: 'room', COUNTDOWN: 'countdown',
@@ -33,6 +34,8 @@ export const AFTER_WINNER_MS = 60000;
 export const GETUP_MS = 1200;
 export const POSE_MS = 66;
 export const EMPTY_ROOM_MS = 600000;
+export const EMPTY_LOBBY_MS = 60000;   // a room that never raced, once empty
+export const MAX_RACE_MS = 300000;     // a race ends 5 minutes after GO, finished or not
 export const MAX_WPM = 250;
 export const PING_MS = 2000;       // client heartbeat
 export const LOST_MS = 5000;       // no answer for this long: connection lost

@@ -10,12 +10,28 @@ import { checkNickname } from '../shared/names.js';
 import { MSG, DIFFICULTIES } from '../shared/protocol.js';
 
 const MAX_MESSAGE = 8 * 1024;
+// Per-connection speed limits (token buckets): plenty for a 250 WPM typist sending poses, not for a flood.
+const MSG_BURST = 200, MSG_PER_SEC = 60;
+const ROOM_BURST = 5, ROOM_PER_SEC = 0.5;   // create / join / quick
 const PAGE_ROUTES = [/^\/$/, /^\/practice\/?$/, /^\/race\/[A-Za-z0-9]{1,8}\/?$/];
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json',
   '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.webp': 'image/webp', '.txt': 'text/plain; charset=utf-8',
 };
+
+// A token bucket on the real clock: returns a function that says whether one more message is allowed.
+function bucket(burst, perSec) {
+  let tokens = burst, at = performance.now();
+  return () => {
+    const t = performance.now();
+    tokens = Math.min(burst, tokens + ((t - at) / 1000) * perSec);
+    at = t;
+    if (tokens < 1) return false;
+    tokens -= 1;
+    return true;
+  };
+}
 
 export function createApp({ dbPath, staticDir = 'dist', now = Date.now, rnd = Math.random, log = () => {} }) {
   const root = resolve(staticDir);
@@ -70,7 +86,9 @@ export function createApp({ dbPath, staticDir = 'dist', now = Date.now, rnd = Ma
   // --- live races ---
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE });
   server.on('upgrade', (req, socket, head) => {
-    if (new URL(req.url, 'http://x').pathname !== '/ws') return socket.destroy();
+    let path;
+    try { path = new URL(req.url, 'http://x').pathname; } catch { return socket.destroy(); }
+    if (path !== '/ws') return socket.destroy();
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
   });
 
@@ -78,6 +96,7 @@ export function createApp({ dbPath, staticDir = 'dist', now = Date.now, rnd = Ma
     const id = randomUUID().slice(0, 8);
     let name = null;
     ws.alive = true;
+    const msgBudget = bucket(MSG_BURST, MSG_PER_SEC), roomBudget = bucket(ROOM_BURST, ROOM_PER_SEC);
     ws.on('pong', () => { ws.alive = true; });
     sockets.set(id, ws);
     const error = (reason) => send(id, { type: MSG.ERROR, reason });
@@ -98,6 +117,7 @@ export function createApp({ dbPath, staticDir = 'dist', now = Date.now, rnd = Ma
       } catch {
         return ws.close(1003, 'bad message');
       }
+      if (!msgBudget()) return;   // too fast: dropped
       if (msg.type === MSG.PING) return send(id, { type: MSG.PONG });
       if (msg.type === MSG.HELLO) {
         const check = checkNickname(msg.name);
@@ -106,11 +126,14 @@ export function createApp({ dbPath, staticDir = 'dist', now = Date.now, rnd = Ma
         return send(id, { type: MSG.WELCOME, id, name });
       }
       if (name === null) return error('bad-name');
+      if ((msg.type === MSG.CREATE || msg.type === MSG.JOIN || msg.type === MSG.QUICK) && !roomBudget()) return error('busy');
       switch (msg.type) {
-        case MSG.CREATE:
+        case MSG.CREATE: {
           if (!DIFFICULTIES.includes(msg.difficulty)) return error('bad-message');
           leaveRoom();
-          return enter(lobby.get(lobby.create(msg.difficulty)));
+          const code = lobby.create(msg.difficulty);
+          return code === null ? error('busy') : enter(lobby.get(code));
+        }
         case MSG.JOIN: {
           const r = lobby.get(msg.code);
           if (!r) return error('no-room');
@@ -118,13 +141,16 @@ export function createApp({ dbPath, staticDir = 'dist', now = Date.now, rnd = Ma
           leaveRoom();
           return enter(r);
         }
-        case MSG.QUICK:
+        case MSG.QUICK: {
           leaveRoom();
-          where.set(id, lobby.quick(id, name));
+          const code = lobby.quick(id, name);
+          if (code === null) return error('busy');
+          where.set(id, code);
           return;
+        }
         case MSG.START: return room()?.start(id);
         case MSG.AGAIN: return room()?.again(id);
-        case MSG.KEY: return room()?.key(id, msg.k, msg.t);
+        case MSG.KEY: return room()?.key(id, msg.k, msg.t, msg.n);
         case MSG.POSE: return room()?.pose(id, msg.parts);
         case MSG.LEAVE: return leaveRoom();
         default: return error('bad-message');

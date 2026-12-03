@@ -256,10 +256,12 @@ test('POSE is relayed to others, not echoed, at most every 50 ms', () => {
   expect(s.to('b', MSG.POSE)).toHaveLength(2);
 });
 
-test('onEmpty fires 10 minutes after the last player leaves, and not if someone rejoins', () => {
+test('onEmpty fires 10 minutes after the last player of a room that raced leaves, and not if someone rejoins', () => {
   const s = setup();
-  s.room.join('a', 'Alice');
+  s.room.join('a', 'Alice'); s.room.start('a');
+  s.go();
   s.room.leave('a');
+  expect(s.room.phase).toBe('finished');
   s.advance(EMPTY_ROOM_MS - 1000);
   s.room.join('b', 'Bob');
   s.advance(EMPTY_ROOM_MS + 1000);
@@ -303,4 +305,69 @@ test('unknown keys and junk timestamps are ignored', () => {
   for (const [k, t] of [['ab', 100], [5, 100], [text[0], NaN], [text[0], 'soon'], ['Enter', 100]]) s.room.key('a', k, t);
   expect(s.room.players.get('a').typing.keystrokes).toBe(0);
   s.room.key('nobody', text[0], 100);
+});
+
+// ---- review fixes ----
+test('every key is answered to its sender with its number, even one the rules ignore', () => {
+  const s = setup();
+  s.room.join('a', 'Alice'); s.room.start('a');
+  s.go();
+  s.advance(100);
+  s.room.key('a', 'Backspace', s.sinceGo(), 1);          // nothing to delete: ignored by the rules
+  expect(s.last('a', MSG.PROGRESS)).toMatchObject({ id: 'a', n: 1, correct: 0, phase: 'ok' });
+  s.advance(100);
+  s.room.key('a', s.room.text[0], s.sinceGo(), 2);
+  expect(s.last('a', MSG.PROGRESS)).toMatchObject({ n: 2, correct: 1 });
+});
+
+test('a flopped horse keeps at most 20 red letters', () => {
+  const s = setup();
+  s.room.join('a', 'Alice'); s.room.start('a');
+  s.go();
+  s.type('a', '#'.repeat(500), 5);
+  const ty = s.room.players.get('a').typing;
+  expect(ty.wrong).toHaveLength(20);
+  expect(ty.charTimes.length).toBeLessThanOrEqual(20);
+});
+
+test('keys stamped with fake fast times but sent slowly never reach the leaderboard', () => {
+  const s = setup();
+  s.room.join('a', 'Alice'); s.room.start('a');
+  const text = s.go().text;
+  // really sent 400 ms apart (~30 WPM), but stamped as if 50 ms apart (~240 WPM)
+  [...text].forEach((c, i) => { s.advance(400); s.room.key('a', c, 50 * (i + 1)); });
+  expect(s.room.phase).toBe('finished');
+  expect(s.results).toEqual([]);
+});
+
+test('honest keys that arrive with a steady 300 ms network delay still reach the leaderboard', () => {
+  const s = setup();
+  s.room.join('a', 'Alice'); s.room.start('a');
+  const text = s.go().text;
+  s.advance(300);
+  [...text].forEach((c, i) => { s.advance(200); s.room.key('a', c, s.sinceGo() - 300); });
+  expect(s.results).toHaveLength(1);
+});
+
+test('if every racer leaves after the finish, a waiting player becomes host of a fresh lobby', () => {
+  const s = setup();
+  s.room.join('a', 'Alice'); s.room.join('b', 'Bob'); s.room.start('a');
+  const text = s.go().text;
+  s.room.join('c', 'Cleo');                                // joins mid-race: waits
+  s.type('a', text, 30); s.type('b', text, 30);
+  expect(s.room.phase).toBe('finished');
+  s.room.leave('a'); s.room.leave('b');
+  expect(s.room.phase).toBe('lobby');
+  expect(s.room.hostId).toBe('c');
+  expect(s.last('c', MSG.ROOM)).toMatchObject({ phase: 'lobby', hostId: 'c', waiting: false, players: [{ id: 'c' }] });
+  s.room.start('c');
+  expect(s.room.phase).toBe('countdown');
+});
+
+test('a friend race where nobody finishes ends after 5 minutes', () => {
+  const s = setup();
+  s.room.join('a', 'Alice'); s.room.start('a');
+  s.go();
+  s.advance(5 * 60000 + 200);
+  expect(s.room.phase).toBe('finished');
 });

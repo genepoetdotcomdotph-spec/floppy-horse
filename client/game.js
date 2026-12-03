@@ -6,7 +6,6 @@ import { wpm, accuracy } from '../shared/stats.js';
 import { MSG, GETUP_MS, POSE_MS } from '../shared/protocol.js';
 import { createRemoteHorse } from './render/remote-horse.js';
 
-const STALE_MS = 1500;   // keys the server has not answered for this long are re-checked
 const r3 = (v) => Math.round(v * 1000) / 1000;
 const r4 = (v) => Math.round(v * 10000) / 10000;
 
@@ -22,9 +21,10 @@ function drive(horse, text, ty, result, riseMs = GETUP_MS) {
 export function createGame({ text, me, racers, horses = {}, bots = [], net = null, clock, ownZ = 0, onEvent = () => {} }) {
   let typing = createTyping(text, { getUpMs: GETUP_MS });
   let finishedAt = null;
-  // keeping step with the server
-  let localCount = 0, serverCount = 0, lastKeyAt = 0, lastServer = null;
-  const localLog = new Map();   // key number -> state right after it
+  // keeping step with the server: every key gets a number, and the server answers each one with its state
+  // after that key. Keys not yet answered wait in `pending`, with what this screen showed after each.
+  let sent = 0;
+  const pending = [];           // [{ n, k, t, snap }] oldest first
   const others = new Map();     // id -> { correct, phase, flops, finishedAt }
   const remote = new Map();     // id -> remote horse (other people)
   const solo = bots.map(b => ({ ...b, typing: createTyping(text, { getUpMs: GETUP_MS }), finishedAt: null }));
@@ -33,6 +33,7 @@ export function createGame({ text, me, racers, horses = {}, bots = [], net = nul
   const snap = (ty) => ({ correct: ty.correct, wrong: ty.wrong.length, phase: ty.phase });
   const same = (a, m) => a.correct === m.correct && a.wrong === m.wrongCount && a.phase === m.phase;
 
+  // The server ruled differently: take its state after key m.n, then replay the keys typed since on top.
   function resync(m) {
     const old = typing;
     typing = createTyping(text, { getUpMs: GETUP_MS });
@@ -40,19 +41,19 @@ export function createGame({ text, me, racers, horses = {}, bots = [], net = nul
       correct: m.correct,
       wrong: old.wrong.length === m.wrongCount ? old.wrong : '?'.repeat(m.wrongCount),
       phase: m.phase, flops: m.flops,
-      riseUntil: m.phase === 'rising' ? clock() + m.riseIn : null,
-      keystrokes: old.keystrokes, correctKeystrokes: old.correctKeystrokes, charTimes: old.charTimes,
+      riseUntil: m.phase === 'rising' ? (m.riseAt ?? clock() + m.riseIn) : null,
     });
-    localLog.clear();
-    localCount = serverCount;
+    for (const p of pending) { typing.key(p.k, p.t); p.snap = snap(typing); }
+    // the replay must not count keystrokes twice: keep this screen's own tally
+    Object.assign(typing, { keystrokes: old.keystrokes, correctKeystrokes: old.correctKeystrokes, charTimes: old.charTimes });
     game.resyncs++;
     const horse = horses[me.id];
     if (!horse) return;
     horse.setLead((typing.correct / text.length) * 100);
-    if (m.phase === 'flopped' && !horse.fallen) horse.flop();
-    else if (m.phase === 'rising' && horse.fallen && !horse.gettingUp) horse.rise(Math.max(100, m.riseIn));
-    else if ((m.phase === 'ok' || m.phase === 'done') && horse.fallen && !horse.gettingUp) horse.rise(300);
-    if (m.phase === 'done' && finishedAt === null) finishedAt = clock();
+    const riseIn = typing.phase === 'rising' ? Math.max(100, typing.riseUntil - clock()) : 300;
+    if (typing.phase === 'flopped' && !horse.fallen) horse.flop();
+    else if (typing.phase !== 'flopped' && horse.fallen && !horse.gettingUp) horse.rise(riseIn);
+    if (typing.phase === 'done' && finishedAt === null) finishedAt = clock();
   }
 
   const game = {
@@ -65,11 +66,12 @@ export function createGame({ text, me, racers, horses = {}, bots = [], net = nul
       const t = Math.max(0, clock());
       const before = typing.phase;
       let result = typing.key(k, t);
-      net?.send({ type: MSG.KEY, k, t });
+      if (net) {
+        const n = ++sent;
+        net.send({ type: MSG.KEY, k, t, n });
+        pending.push({ n, k, t, snap: snap(typing) });
+      }
       if (result === 'ignored') return result;
-      lastKeyAt = t;
-      localCount++;
-      localLog.set(localCount, snap(typing));
       if (result === 'wrong') result = before === 'flopped' ? (k === 'Backspace' ? 'back' : 'wrong') : 'typo';
       drive(horses[me.id], text, typing, result);
       if (result === 'finished') finishedAt = t;
@@ -79,11 +81,12 @@ export function createGame({ text, me, racers, horses = {}, bots = [], net = nul
 
     onServerProgress(m) {
       if (m.id === me.id) {
-        serverCount++;
-        lastServer = m;
-        const mine = localLog.get(serverCount);
-        localLog.delete(serverCount);
-        if (!mine || !same(mine, m)) resync(m);
+        if (!Number.isSafeInteger(m.n)) return;
+        // answers come in order; anything older than this answer is settled
+        while (pending.length && pending[0].n < m.n) pending.shift();
+        if (pending[0]?.n !== m.n) return;
+        const mine = pending.shift();
+        if (!same(mine.snap, m)) resync(m);
         return;
       }
       const prev = others.get(m.id) ?? { correct: 0, phase: 'ok', flops: 0, finishedAt: null };
@@ -127,10 +130,6 @@ export function createGame({ text, me, racers, horses = {}, bots = [], net = nul
             position: [r3(p.position[0]), r3(p.position[1]), r3(p.position[2] - ownZ)],
             quaternion: p.quaternion.map(r4),
           })) });
-        }
-        // the server never answered some keys: trust what it last said
-        if (localCount > serverCount && t - lastKeyAt > STALE_MS) {
-          resync(lastServer ?? { correct: 0, wrongCount: 0, phase: 'ok', riseIn: 0, flops: 0 });
         }
       }
     },
