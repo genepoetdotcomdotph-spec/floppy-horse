@@ -8,7 +8,7 @@ const result = await build({
   target: 'es2020', legalComments: 'none',
 });
 const js = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
-const css = await readFile('client/ui/hud.css', 'utf8');
+const css = (await Promise.all(['client/ui/screens.css', 'client/ui/typing-panel.css'].map(f => readFile(f, 'utf8')))).join('\n');
 const template = await readFile('client/index.template.html', 'utf8');
 const html = template
   .replace('/*__CSS__*/', () => css)

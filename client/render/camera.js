@@ -5,7 +5,7 @@ import * as THREE from 'three';
 export function createCamera() {
   const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 600);
   const look = new THREE.Vector3(0, 1, 0);
-  let back = 14, first = true;
+  let back = 14, first = true, lookY = 1.0;
   return {
     camera,
     resize(w, h) { camera.aspect = w / h; camera.updateProjectionMatrix(); },
@@ -22,10 +22,12 @@ export function createCamera() {
       first = false;
       back += (wantBack - back) * k;
       look.x += (mid + 1.2 - look.x) * k;
-      look.y = 1.0;
+      look.y = lookY;
       camera.position.set(look.x - 2, 2.6 + back * 0.22, -back - 2);
       camera.lookAt(look.x, look.y, 0);
     },
     snap() { first = true; },
+    // aim lower to lift the horses above the typing panel
+    setLookY(y) { lookY = y; },
   };
 }

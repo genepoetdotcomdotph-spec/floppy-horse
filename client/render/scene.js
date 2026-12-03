@@ -93,9 +93,9 @@ function buildTrack(root, laneCount) {
   });
   for (let m = 10; m < TRACK.length; m += 10) {
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshStandardMaterial({ map: markerTex(m) }));
-    sign.position.set(m, 1.6, -halfW - 0.3); sign.rotation.y = Math.PI; scene.add(sign);
+    sign.position.set(m, 1.6, halfW + 0.3); sign.rotation.y = Math.PI; scene.add(sign);   // far rail, facing the camera
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.2), postMat);
-    pole.position.set(m, 0.6, -halfW - 0.3); scene.add(pole);
+    pole.position.set(m, 0.6, halfW + 0.3); scene.add(pole);
   }
 
   // white rails on both sides
@@ -307,7 +307,7 @@ export function createScene(canvas, { lanes = 1 } = {}) {
   }
 
   const m4 = new THREE.Matrix4(), tmp = new THREE.Vector3();
-  let clock = 0;
+  let clock = 0, size = [innerWidth, innerHeight];
   return {
     setHorses,
     setLanes(n) { scene.remove(track.group); track = buildTrack(scene, n); },
@@ -369,6 +369,15 @@ export function createScene(canvas, { lanes = 1 } = {}) {
       sun.position.set(tmp.x - 8, 20, -12); sun.target.position.copy(tmp);
       renderer.render(scene, camera);
     },
-    resize(w, h) { renderer.setSize(w, h, false); },
+    resize(w, h) { size = [w, h]; renderer.setSize(w, h, false); },
+    // 2 = full, 1 = no soft shadows and fewer pixels, 0 = no shadows, half pixels
+    setQuality(level) {
+      renderer.setPixelRatio(level >= 2 ? Math.min(window.devicePixelRatio, 2) : level === 1 ? 1 : 0.6);
+      renderer.shadowMap.enabled = level >= 1;
+      sun.castShadow = level >= 1;
+      if (level === 1) { sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+      renderer.setSize(size[0], size[1], false);
+      scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); });
+    },
   };
 }

@@ -62,7 +62,7 @@ export function createGame({ text, me, racers, horses = {}, bots = [], net = nul
 
     onKey(k) {
       if (typing.phase === 'done') return 'ignored';
-      const t = clock();
+      const t = Math.max(0, clock());
       const before = typing.phase;
       let result = typing.key(k, t);
       net?.send({ type: MSG.KEY, k, t });

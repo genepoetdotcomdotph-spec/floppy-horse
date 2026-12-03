@@ -15,7 +15,9 @@
 .typing-rise div { height: 100%; width: 0; background: #ffd166; }
 .typing.flopped { border-color: #e63946; background: rgba(255, 238, 238, .96); }
 .typing-view { height: calc(2 * 1.55em); overflow: hidden; font-size: clamp(20px, 2.4vw, 30px); }
-.typing-text { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; line-height: 1.55; letter-spacing: .5px; word-break: normal; overflow-wrap: anywhere; }
+.typing-text { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; line-height: 1.55; letter-spacing: .5px; }
+.typing-text .word { white-space: nowrap; }
+.typing-text .sp { white-space: pre-wrap; }
 .typing-text .ch { color: #264653; }
 .typing-text .ch.done { color: #9bb0ba; }
 .typing-text .ch.next { border-bottom: 4px solid #ffb703; background: rgba(255, 209, 102, .35); border-radius: 3px; animation: caret 1s steps(2) infinite; }

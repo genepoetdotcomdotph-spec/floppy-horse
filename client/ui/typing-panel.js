@@ -35,7 +35,17 @@ export function createTypingPanel(root) {
   return {
     show(text) {
       line.replaceChildren();
-      chars = [...text].map((c) => { const s = el('span', 'ch', shown(c)); line.append(s); return s; });
+      // letters are grouped into words so a line only ever breaks between words
+      chars = [];
+      let word = null;
+      for (const c of text) {
+        // a space stays a real space, so the line can wrap there
+        const s = el('span', c === ' ' ? 'ch sp' : 'ch', c);
+        chars.push(s);
+        if (c === ' ') { word = null; line.append(s); continue; }
+        if (!word) { word = el('span', 'word'); line.append(word); }
+        word.append(s);
+      }
       chars[0]?.classList.add('next');
       last = { correct: 0, wrong: '', phase: 'ok' };
       speedNum.textContent = '0';
@@ -55,7 +65,8 @@ export function createTypingPanel(root) {
       if (ty.wrong !== last.wrong || ty.correct !== last.correct) {
         if (ty.wrong) {
           red.textContent = [...ty.wrong].map(shown).join('');
-          line.insertBefore(red, chars[ty.correct] ?? null);
+          const at = chars[ty.correct];
+          if (at) at.parentNode.insertBefore(red, at); else line.append(red);
         } else red.remove();
         keepInView(ty.wrong ? red : chars[ty.correct]);
       }

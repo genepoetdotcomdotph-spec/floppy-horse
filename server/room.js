@@ -90,10 +90,11 @@ export function createRoom({ code, difficulty, kind, now = Date.now, rnd = Math.
       room.tick();
       const p = players.get(id);
       if (!p || p.bot || p.left || room.phase !== 'running') return;
-      if (typeof clientT !== 'number' || !Number.isFinite(clientT) || clientT < 0) return;
+      if (typeof clientT !== 'number' || !Number.isFinite(clientT)) return;
+      // a key that reached us after GO counts no earlier than GO, even if the player's clock thought it was early
       if (k !== 'Backspace' && (typeof k !== 'string' || k.length !== 1)) return;
       // the client's own timing, but never ahead of the server's clock and never before its last key
-      const t = Math.max(p.lastKeyT, Math.min(now(), room.goAt + clientT));
+      const t = Math.max(p.lastKeyT, room.goAt, Math.min(now(), room.goAt + clientT));
       p.lastKeyT = t;
       apply(p, k, t);
     },

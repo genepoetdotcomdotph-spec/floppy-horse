@@ -56,10 +56,11 @@ test('keys before GO are ignored', () => {
   s.advance(1000);
   s.room.key('a', 'x', -500);
   const text = s.go().text;
-  s.room.key('a', text[0], -10);         // stamped before GO: still ignored
   expect(s.room.players.get('a').typing.correct).toBe(0);
-  s.room.key('a', text[0], s.sinceGo());
+  // arrived after GO but stamped a little before it (the player's clock ran late): counts, at GO
+  s.room.key('a', text[0], -200);
   expect(s.room.players.get('a').typing.correct).toBe(1);
+  expect(s.room.players.get('a').typing.charTimes).toEqual([0]);
 });
 
 test('a key arriving just before the server tick that starts the race still counts', () => {
