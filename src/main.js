@@ -4,6 +4,7 @@ import { attachKeyboard } from './input/keyboard.js';
 import { createScene } from './render/scene.js';
 import { createCamera } from './render/camera.js';
 import { createHud } from './ui/hud.js';
+import { createAudio } from './audio.js';
 
 const MAX_STEPS_PER_FRAME = 5;
 
@@ -17,6 +18,9 @@ async function boot() {
   // Wrap reset so the picture and camera start fresh too.
   const reset = race.reset;
   race.reset = () => { reset(); scene.rebuild(race); cam.snap(); };
+  const audio = createAudio();
+  window.__audio = audio;
+  window.addEventListener('keydown', () => audio.start(), { capture: true });
   attachKeyboard(window, race, { onTap: hud.flashKey });
 
   const resize = () => {
@@ -38,15 +42,17 @@ async function boot() {
   window.__race = race;
   window.__advance = (seconds) => { const saved = acc; acc = 0; const n = plan(seconds); acc = saved; return n; };
 
-  let last = performance.now();
+  let last = performance.now(), lastSec = null;
   const frame = (now) => {
     const dt = (now - last) / 1000; last = now;
     const n = plan(dt);
     for (let i = 0; i < n; i++) race.step();
-    for (const e of race.drainEvents()) {
-      if (e.type === 'stomp' || e.type === 'fall') scene.puff(e.horse);
-      onEvent?.(e);
-    }
+    const events = race.drainEvents();
+    // countdown beeps are derived here, the simulation only reports GO
+    const sec = race.phase === 'countdown' ? Math.ceil(race.countdownLeft) : 0;
+    if (sec !== lastSec) { if (sec > 0) events.push({ type: 'beep' }); lastSec = sec; }
+    for (const e of events) if (e.type === 'stomp' || e.type === 'fall') scene.puff(e.horse);
+    audio.handle(events);
     const visDt = Math.min(dt, 0.1);
     scene.sync(visDt);
     cam.update(race.horses, visDt);
@@ -57,9 +63,6 @@ async function boot() {
   requestAnimationFrame(frame);
   document.getElementById('loading').classList.add('gone');
 }
-
-let onEvent = null;
-export function setEventHandler(fn) { onEvent = fn; }
 
 boot().catch((err) => {
   const el = document.getElementById('loading');

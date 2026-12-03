@@ -97,3 +97,22 @@ test('canvas follows window resize', async ({ page }) => {
   const size = await page.evaluate(() => { const c = document.querySelector('canvas'); return [c.clientWidth, c.clientHeight]; });
   expect(size).toEqual([800, 500]);
 });
+
+test('game runs with audio unavailable', async ({ page }) => {
+  await page.addInitScript(() => { delete window.AudioContext; delete window.webkitAudioContext; });
+  const errors = [];
+  await open(page, { errors });
+  await page.keyboard.press('KeyQ');
+  await waitRunning(page);
+  for (const k of ['KeyQ', 'KeyW', 'KeyU', 'KeyI', 'Space']) await page.keyboard.press(k);
+  await page.waitForTimeout(500);
+  expect(errors).toEqual([]);
+  expect(await page.evaluate(() => window.__audio?.ready)).toBe(false);
+});
+
+test('audio starts on the first key press', async ({ page }) => {
+  await open(page);
+  expect(await page.evaluate(() => window.__audio?.ready)).toBe(false);
+  await page.keyboard.press('KeyQ');
+  expect(await page.evaluate(() => window.__audio?.ready)).toBe(true);
+});
