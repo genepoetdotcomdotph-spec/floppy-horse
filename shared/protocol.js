@@ -10,6 +10,7 @@
 //   key {k, t}              one key ('a' or 'Backspace'); t = ms since GO on the client's clock
 //   pose {parts}            own horse body pose, ~15 per second
 //   leave {}
+//   ping {}                 heartbeat every 2 s; answered with pong {}
 // Server -> client:
 //   welcome {id, name}
 //   room {code, kind, difficulty, phase, hostId, you, waiting, players:[{id,name,lane,bot,left}]}
@@ -22,7 +23,7 @@
 export const MSG = {
   HELLO: 'hello', WELCOME: 'welcome', CREATE: 'create', JOIN: 'join', QUICK: 'quick', START: 'start',
   AGAIN: 'again', KEY: 'key', POSE: 'pose', LEAVE: 'leave', ROOM: 'room', COUNTDOWN: 'countdown',
-  GO: 'go', PROGRESS: 'progress', RESULTS: 'results', ERROR: 'error',
+  GO: 'go', PROGRESS: 'progress', RESULTS: 'results', ERROR: 'error', PING: 'ping', PONG: 'pong',
 };
 export const DIFFICULTIES = ['easy', 'medium', 'hard'];
 export const MAX_PLAYERS = 6;
@@ -33,4 +34,6 @@ export const GETUP_MS = 1200;
 export const POSE_MS = 66;
 export const EMPTY_ROOM_MS = 600000;
 export const MAX_WPM = 250;
+export const PING_MS = 2000;       // client heartbeat
+export const LOST_MS = 5000;       // no answer for this long: connection lost
 export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';

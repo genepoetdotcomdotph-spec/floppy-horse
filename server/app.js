@@ -98,6 +98,7 @@ export function createApp({ dbPath, staticDir = 'dist', now = Date.now, rnd = Ma
       } catch {
         return ws.close(1003, 'bad message');
       }
+      if (msg.type === MSG.PING) return send(id, { type: MSG.PONG });
       if (msg.type === MSG.HELLO) {
         const check = checkNickname(msg.name);
         if (!check.ok) return error('bad-name');

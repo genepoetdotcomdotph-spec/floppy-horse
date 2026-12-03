@@ -13,7 +13,9 @@ function canvasTexture(w, h, draw) {
   return t;
 }
 
-function buildTrack(scene, laneCount) {
+function buildTrack(root, laneCount) {
+  const scene = new THREE.Group();
+  root.add(scene);
   const halfW = ((laneCount - 1) / 2) * TRACK.laneWidth + TRACK.railOffset;
   const len = TRACK.endX - TRACK.startX, midX = (TRACK.endX + TRACK.startX) / 2;
 
@@ -151,7 +153,7 @@ function buildTrack(scene, laneCount) {
     t.scale.setScalar(0.7 + Math.random() * 0.8);
     scene.add(t);
   }
-  return { crowd, crowdBase };
+  return { crowd, crowdBase, group: scene };
 }
 
 // Visual dressing for each simulated part: a box plus a few decorations.
@@ -230,7 +232,25 @@ function roundedBox(w, h, d, r) {
   return geo;
 }
 
-export function createScene(canvas, race) {
+function nameTag(text, color, me) {
+  const tex = canvasTexture(512, 128, (g, w, h) => {
+    g.font = 'bold 56px Trebuchet MS, system-ui, sans-serif';
+    const tw = Math.min(w - 20, g.measureText(text).width + 56);
+    g.fillStyle = me ? '#ffd166' : 'rgba(20,33,43,.82)';
+    g.beginPath(); g.roundRect((w - tw) / 2, 14, tw, h - 28, 40); g.fill();
+    g.fillStyle = color; g.beginPath(); g.arc((w - tw) / 2 + 30, h / 2, 13, 0, Math.PI * 2); g.fill();
+    g.fillStyle = me ? '#264653' : '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(text, w / 2 + 12, h / 2 + 3, tw - 60);
+  });
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  sprite.scale.set(2.4, 0.6, 1);
+  sprite.renderOrder = 10;
+  return sprite;
+}
+
+// horses: [{ key, color (lane number for colours), name, me, parts() -> parts | null, offsetZ }]
+// template: one horse's parts list, for the part sizes.
+export function createScene(canvas, { lanes = 1 } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
@@ -268,7 +288,7 @@ export function createScene(canvas, race) {
     scene.add(c); clouds.push(c);
   }
 
-  const { crowd, crowdBase } = buildTrack(scene, race.horses.length);
+  let track = buildTrack(scene, lanes);
 
   // dust puffs kicked up by hooves
   const dustGeo = new THREE.SphereGeometry(0.12, 6, 4);
@@ -276,20 +296,24 @@ export function createScene(canvas, race) {
   const dust = [];
 
   let horses = [];
-  function rebuild(r) {
-    race = r;
-    for (const h of horses) for (const g of Object.values(h.meshes)) scene.remove(g);
-    horses = race.horses.map((h, i) => buildHorse(scene, i, h.parts));
+  function setHorses(list, template) {
+    for (const h of horses) { for (const g of Object.values(h.meshes)) scene.remove(g); scene.remove(h.tag); }
+    horses = list.map((src) => {
+      const vis = buildHorse(scene, src.color, template);
+      vis.tag = nameTag(src.name ?? '', HORSE_COLORS[src.color % HORSE_COLORS.length], src.me);
+      scene.add(vis.tag);
+      return { ...vis, src, x: 0, shown: false };
+    });
   }
-  rebuild(race);
 
   const m4 = new THREE.Matrix4(), tmp = new THREE.Vector3();
   let clock = 0;
   return {
-    rebuild,
-    puff(horseIndex) {
-      const h = race.horses[horseIndex]; if (!h) return;
-      const p = h.parts.find(q => q.name === 'torso').position;
+    setHorses,
+    setLanes(n) { scene.remove(track.group); track = buildTrack(scene, n); },
+    puff(key) {
+      const h = horses.find(v => v.src.key === key); if (!h || !h.shown) return;
+      const p = h.meshes.torso.position.toArray();
       for (let i = 0; i < 6; i++) {
         const d = new THREE.Mesh(dustGeo, dustMat.clone());
         d.position.set(p[0] - 0.6 + Math.random() * 1.2, 0.1, p[2] + (Math.random() - 0.5) * 1.0);
@@ -300,20 +324,29 @@ export function createScene(canvas, race) {
     },
     sync(dt) {
       clock += dt;
-      race.horses.forEach((h, i) => {
-        const vis = horses[i]; if (!vis) return;
-        for (const p of h.parts) {
+      let lead = 0;
+      horses.forEach((vis, i) => {
+        const parts = vis.src.parts();
+        vis.shown = !!parts;
+        for (const g of Object.values(vis.meshes)) g.visible = vis.shown;
+        vis.tag.visible = vis.shown;
+        if (!parts) return;
+        const dz = vis.src.offsetZ ?? 0;
+        for (const p of parts) {
           const g = vis.meshes[p.name]; if (!g) continue;
           if (!Number.isFinite(p.position[0])) continue;
-          g.position.set(p.position[0], p.position[1], p.position[2]);
+          g.position.set(p.position[0], p.position[1], p.position[2] + dz);
           g.quaternion.set(p.quaternion[0], p.quaternion[1], p.quaternion[2], p.quaternion[3]);
         }
+        const t = vis.meshes.torso.position;
+        vis.x = t.x; lead = Math.max(lead, t.x);
+        vis.tag.position.set(t.x, Math.max(t.y, 0.6) + 1.45, t.z);
         const tail = vis.meshes.torso.userData.tail;
         if (tail) tail.rotation.x = Math.sin(clock * 6 + i) * 0.25;
       });
       // crowd bounces, more when someone is close to the finish
-      const lead = Math.max(...race.horses.map(h => h.distance));
-      const excite = race.phase === 'finished' ? 1 : Math.min(1, Math.max(0.15, lead / 100));
+      const { crowd, crowdBase } = track;
+      const excite = Math.min(1, Math.max(0.15, lead / 100));
       for (let i = 0; i < crowd.count; i++) {
         const c = crowdBase[i];
         m4.makeTranslation(c.p.x, c.p.y + Math.max(0, Math.sin(clock * c.speed + c.phase)) * 0.25 * excite, c.p.z);

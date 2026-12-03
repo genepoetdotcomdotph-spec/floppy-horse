@@ -17,6 +17,7 @@ export function createAudio() {
         api.ready = true;
       } catch { ctx = null; }
     },
+    play(type) { api.handle([{ type }]); },
     handle(events) {
       if (!ctx) return;
       for (const e of events) {
@@ -40,14 +41,13 @@ export function createAudio() {
     const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     s.connect(f).connect(g).connect(master); s.start(t); s.stop(t + dur);
   }
-  const pan = (h) => (h === 1 ? 1.06 : 1); // player 2 a touch higher so the two horses sound different
-
   const SOUNDS = {
-    lift: (e) => tone(520 * pan(e.horse), 0.05, { type: 'triangle', vol: 0.08 }),
-    stomp: (e) => { thud(380, 0.12, 0.9); tone(110 * pan(e.horse), 0.09, { vol: 0.25, to: 60 }); },
-    fall: () => { thud(220, 0.45, 1.2); tone(300, 0.5, { type: 'sawtooth', vol: 0.12, to: 70 }); },
-    kick: (e) => tone(200 * pan(e.horse), 0.06, { type: 'square', vol: 0.05, to: 260 }),
-    getup: () => tone(300, 0.35, { type: 'triangle', vol: 0.2, to: 900 }),
+    key: () => tone(1400 + Math.random() * 300, 0.03, { type: 'triangle', vol: 0.05 }),       // soft click
+    back: () => tone(700, 0.04, { type: 'triangle', vol: 0.05 }),
+    wrong: () => tone(160, 0.06, { type: 'square', vol: 0.05 }),
+    typo: () => { thud(220, 0.4, 1.2); tone(320, 0.35, { type: 'sine', vol: 0.3, to: 90 }); },  // bonk
+    fixed: () => tone(300, 0.5, { type: 'triangle', vol: 0.2, to: 900 }),
+    stomp: () => thud(380, 0.08, 0.35),
     beep: () => tone(660, 0.15, { type: 'square', vol: 0.12 }),
     go: () => tone(990, 0.4, { type: 'square', vol: 0.15 }),
     finish: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.25, { type: 'triangle', vol: 0.2, delay: i * 0.12 })),
