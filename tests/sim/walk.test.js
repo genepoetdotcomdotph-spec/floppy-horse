@@ -1,5 +1,5 @@
-import { createRace } from '../../src/sim/race.js';
-import { LEGS, ACTIONS } from '../../src/sim/config.js';
+import { createRace } from '../../client/sim/race.js';
+import { LEGS, ACTIONS } from '../../client/sim/config.js';
 import { carefulWalk, stepFor, mulberry32 } from '../helpers/gait.js';
 
 const partY = (h, name) => h.parts.find(p => p.name === name).position[1];

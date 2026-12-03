@@ -1,4 +1,4 @@
-import { DT } from '../../src/sim/config.js';
+import { DT } from '../../client/sim/config.js';
 
 export function stepFor(race, seconds, each) {
   const n = Math.round(seconds / DT);

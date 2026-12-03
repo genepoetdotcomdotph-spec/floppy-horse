@@ -1,5 +1,5 @@
-import { createRace } from '../../src/sim/race.js';
-import { LEGS } from '../../src/sim/config.js';
+import { createRace } from '../../client/sim/race.js';
+import { LEGS } from '../../client/sim/config.js';
 import { stepFor, mulberry32 } from '../helpers/gait.js';
 
 test.each([

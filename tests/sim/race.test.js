@@ -1,4 +1,4 @@
-import { createRace } from '../../src/sim/race.js';
+import { createRace } from '../../client/sim/race.js';
 import { carefulWalk, stepFor } from '../helpers/gait.js';
 
 test('commands are ignored during the 3 s countdown, then accepted', async () => {

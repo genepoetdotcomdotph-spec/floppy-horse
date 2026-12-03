@@ -1,5 +1,5 @@
-import { createRace } from '../../src/sim/race.js';
-import { DT } from '../../src/sim/config.js';
+import { createRace } from '../../client/sim/race.js';
+import { DT } from '../../client/sim/config.js';
 
 test('untouched horses are still standing after 30 s', async () => {
   const race = await createRace({ countdown: 0 });

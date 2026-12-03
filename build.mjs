@@ -3,13 +3,13 @@ import { build } from 'esbuild';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 
 const result = await build({
-  entryPoints: ['src/main.js'],
+  entryPoints: ['client/main.js'],
   bundle: true, minify: true, format: 'iife', write: false,
   target: 'es2020', legalComments: 'none',
 });
 const js = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
-const css = await readFile('src/ui/hud.css', 'utf8');
-const template = await readFile('src/index.template.html', 'utf8');
+const css = await readFile('client/ui/hud.css', 'utf8');
+const template = await readFile('client/index.template.html', 'utf8');
 const html = template
   .replace('/*__CSS__*/', () => css)
   .replace('/*__JS__*/', () => js);
