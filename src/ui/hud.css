@@ -55,3 +55,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd1ff; fon
 .hint { position: absolute; top: 112px; left: 50%; transform: translateX(-50%); font-size: 15px; background: rgba(20,33,43,.6); padding: 6px 14px; border-radius: 12px; white-space: nowrap; }
 .confetti { position: absolute; top: -20px; width: 10px; height: 16px; border-radius: 2px; animation: fall linear forwards; }
 @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
+
+.again-btn { pointer-events: auto; margin-top: 14px; font: inherit; font-size: 20px; font-weight: 900; color: #264653; background: #ffd166; border: 0; border-radius: 14px; padding: 10px 26px; box-shadow: 0 4px 0 #b8860b; cursor: pointer; }
+.again-btn:hover { background: #ffe08a; }
+.again-btn:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.toast { position: absolute; top: 132px; left: 50%; transform: translateX(-50%); font-size: 44px; font-weight: 900; color: #ffd166; text-shadow: 0 4px 0 #8a5a00, 0 0 24px rgba(0,0,0,.35); display: none; white-space: nowrap; }
+.toast.show { display: block; animation: pop .6s ease-out; }
+.cover { position: absolute; inset: 0; display: none; place-items: center; background: rgba(20,33,43,.55); pointer-events: auto; cursor: pointer; z-index: 3; }
+.cover.show { display: grid; }
+.cover div { text-align: center; padding: 22px 34px; border-radius: 22px; background: rgba(20,33,43,.85); border: 3px solid #ffd166; }
+.cover b { display: block; font-size: 40px; color: #ffd166; }
+.cover span { font-size: 16px; opacity: .85; }
+@media (prefers-reduced-motion: reduce) { .prompt, .count.show, .winner.show, .toast.show, .leg.lifted .key.stomp, .again { animation: none; } .confetti { display: none; } }

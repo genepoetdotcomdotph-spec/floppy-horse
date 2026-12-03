@@ -13,11 +13,14 @@ export const KEYMAP = {
 export const GETUP_KEYS = { Space: 0, Enter: 1 };
 const GETUP_ALIASES = { ...GETUP_KEYS, NumpadEnter: 1 };
 export const RESTART_KEY = 'Escape';
+// Keys next to the game keys that Firefox uses to open Quick Find, which would steal focus from both players.
+const SWALLOW = new Set(['Quote', 'Slash', 'Backquote']);
 
 export function attachKeyboard(target, race, { onTap } = {}) {
   const onKey = (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const leg = KEYMAP[e.code];
+    if (SWALLOW.has(e.code)) { e.preventDefault(); return; }
     const getUp = GETUP_ALIASES[e.code];
     if (!leg && getUp === undefined && e.code !== RESTART_KEY) return;
     e.preventDefault();

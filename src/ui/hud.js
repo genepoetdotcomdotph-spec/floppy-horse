@@ -26,7 +26,10 @@ export function createHud(root, race) {
       </div>
     </div>
     <div class="hint">Tap the <b>top key</b> to lift a leg, the <b>bottom key</b> to stomp it down. Don't lift too many at once!</div>
-    <div class="center"><div class="count"></div><div class="winner"><h1></h1><div class="times"></div><div class="again">Press Esc to race again</div></div></div>`;
+    <div class="center"><div class="count"></div><div class="winner"><h1></h1><div class="times"></div><div class="again">Press Esc to race again</div>
+      <button class="again-btn" type="button">Race again</button></div></div>
+    <div class="toast"></div>
+    <div class="cover"><div><b>Click to play</b><span>The keyboard is yours once the page has focus</span></div></div>`;
   for (let i = 0; i < Math.min(players, 2); i++) {
     const keys = keysFor(i);
     html += `
@@ -58,7 +61,9 @@ export function createHud(root, race) {
   const count = root.querySelector('.count');
   const winner = root.querySelector('.winner');
   const hint = root.querySelector('.hint');
-  let lastCount = null, shownWinner = false, anyTap = false;
+  const toast = root.querySelector('.toast');
+  const cover = root.querySelector('.cover');
+  let lastCount = null, shownWinner = false, anyTap = false, toastFor = null;
 
   function confetti() {
     const colors = ['#ffd166', '#06d6a0', '#ef476f', '#118ab2', '#ffffff'];
@@ -76,6 +81,8 @@ export function createHud(root, race) {
 
   return {
     setRace(r) { race = r; },
+    onRaceAgain(fn) { root.querySelector('.again-btn').addEventListener('click', fn); },
+    setFocused(on) { cover.classList.toggle('show', !on); },
     flashKey(code) {
       const el = root.querySelector(`.key[data-code="${code}"]`);
       if (KEYMAP[code]) anyTap = true;
@@ -114,6 +121,17 @@ export function createHud(root, race) {
         if (c) { void count.offsetWidth; count.textContent = c; count.classList.add('show'); count.classList.toggle('go', c === 'GO!'); }
       }
       hint.style.display = anyTap && race.time > 6 ? 'none' : '';
+      // first past the post is announced straight away
+      if (race.winner !== null && race.phase === 'running' && toastFor !== race.winner) {
+        toastFor = race.winner;
+        toast.textContent = `PLAYER ${race.winner + 1} WINS!`;
+        toast.classList.remove('show'); void toast.offsetWidth; toast.classList.add('show');
+        confetti();
+      }
+      if (race.winner === null || race.phase === 'finished') {
+        if (race.winner === null) toastFor = null;
+        toast.classList.remove('show'); toast.textContent = '';
+      }
       // winner
       const done = race.phase === 'finished';
       if (done && !shownWinner) {

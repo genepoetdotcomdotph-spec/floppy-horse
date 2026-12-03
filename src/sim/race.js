@@ -83,10 +83,10 @@ export async function createRace({ horseCount = 2, countdown = 3 } = {}) {
           fresh.taps = h.taps; fresh.finishTime = h.finishTime;
           h.destroy();
           race.horses[i] = h = fresh;
-        } else {
+        } else if (h.isSane()) {
           lastGood[i] = h.distance;
         }
-        if (race.phase === 'running' && h.finishTime === null && h.distance >= TRACK.length) {
+        if (race.phase === 'running' && h.finishTime === null && h.distance >= TRACK.length && h.isSane()) {
           h.finishTime = race.time;
           if (race.winner === null) race.winner = i;
           events.push({ type: 'finish', horse: i });

@@ -3,6 +3,9 @@ export const LEGS = ['FL', 'FR', 'BL', 'BR'];
 export const ACTIONS = ['lift', 'stomp'];
 export const DT = 1 / 60;
 
+// A horse moving faster than this (m/s) has been flung by a physics hiccup.
+export const MAX_SANE_SPEED = 20;
+
 export const TRACK = { length: 100, laneWidth: 4, startX: -10, endX: 115, railOffset: 1.5 };
 
 export const HORSE = {
@@ -48,6 +51,8 @@ export const HORSE = {
   levelMax: 0.10,
   // fall + get-up
   fallenDelay: 1.0,
+  stuckDelay: 2.5,       // a horse lying still in a not-quite-standing pose this long counts as fallen
+  stuckUpDot: 0.9, stuckHeight: 0.9,
   downUpDot: 0.6,        // leaning further than this counts as down...
   downHeight: 0.75,      // ...and so does the body being this close to the ground
   getUpTaps: 15,

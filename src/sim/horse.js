@@ -1,4 +1,4 @@
-import { LEGS, ACTIONS, HORSE, LINK1, LINK2, HIP_DROP, standY } from './config.js';
+import { LEGS, ACTIONS, MAX_SANE_SPEED, HORSE, LINK1, LINK2, HIP_DROP, standY } from './config.js';
 
 const H = HORSE;
 
@@ -148,7 +148,7 @@ export function createHorse(RAPIER, world, { index, z, x = 0 }) {
   function standLegs() {
     for (const n of LEGS) { const L = legs[n]; L.state = 'down'; L.phase = 'idle'; aim(L, 0, H.standReach); }
   }
-  let downFor = 0, upFor = 0, rise = null, sinceTap = 0, fallX = 0;
+  let stuckFor = 0, downFor = 0, upFor = 0, rise = null, sinceTap = 0, fallX = 0;
 
   const horse = {
     index, laneZ: z, torso, legs, bodies,
@@ -226,14 +226,29 @@ export function createHorse(RAPIER, world, { index, z, x = 0 }) {
       horse.fallen = false; horse.gettingUp = false; horse.getUpMeter = 0;
     },
     debugTeleport(px) { horse.resetAt(px); },
+    // test hook: stand the horse upright where it is, without touching the fallen flag or leg targets
+    debugRight() {
+      const t = torso.translation();
+      const saved = LEGS.map(n => legs[n]);
+      for (const { b, off, rot } of home) {
+        b.setTranslation({ x: t.x + off.x, y: standY() + off.y, z: t.z + off.z }, true);
+        b.setRotation(rot, true); b.setLinvel(ZERO, true); b.setAngvel(ZERO, true);
+      }
+      return saved.length;
+    },
     // True if any part has left the world or gone non-finite.
+    // Grounded and moving at a believable speed: safe to remember as "last good".
+    isSane() {
+      const t = torso.translation(), v = torso.linvel();
+      return t.y < 2.2 && Math.hypot(v.x, v.y, v.z) < 8;
+    },
     isLost(bounds) {
       for (const b of bodies) {
         const t = b.translation();
         if (!Number.isFinite(t.x + t.y + t.z) || t.y < -5 || t.y > 30
           || t.x < bounds.minX || t.x > bounds.maxX || Math.abs(t.z) > bounds.maxZ) return true;
         const v = b.linvel();
-        if (!Number.isFinite(v.x + v.y + v.z)) return true;
+        if (!Number.isFinite(v.x + v.y + v.z) || Math.hypot(v.x, v.y, v.z) > MAX_SANE_SPEED) return true;
       }
       return false;
     },
@@ -269,11 +284,20 @@ export function createHorse(RAPIER, world, { index, z, x = 0 }) {
       } else if (horse.fallen) {
         sinceTap += dt;
         if (sinceTap > H.getUpGrace) horse.getUpMeter = Math.max(0, horse.getUpMeter - H.getUpDrain * dt);
-        upFor = down ? 0 : upFor + dt;
+        const standing = horse.upDot > H.stuckUpDot; // upright again; standLegs() below lifts it the rest of the way
+        // the moment a kick rolls it back upright, put the legs back under it
+        if (standing && upFor === 0) standLegs();
+        upFor = standing ? upFor + dt : 0;
         if (upFor > 0.5) { horse.fallen = false; horse.getUpMeter = 0; downFor = 0; } // it righted itself
       } else {
         downFor = down ? downFor + dt : 0;
-        if (downFor >= H.fallenDelay) { horse.fallen = true; upFor = 0; fallX = torso.translation().x; horse.events.push('fall'); }
+        // sitting like a dog, or propped on the other horse: not down, but not standing either
+        const v = torso.linvel(), w = torso.angvel();
+        const still = Math.hypot(v.x, v.y, v.z) < 0.3 && Math.hypot(w.x, w.y, w.z) < 0.5;
+        const slumped = horse.upDot < H.stuckUpDot || ty_ < H.stuckHeight;
+        stuckFor = slumped && still ? stuckFor + dt : 0;
+        if (downFor >= H.fallenDelay || stuckFor >= H.stuckDelay) {
+          stuckFor = 0; horse.fallen = true; upFor = 0; fallX = torso.translation().x; horse.events.push('fall'); }
       }
 
       let kicking = false;

@@ -60,6 +60,14 @@ test('game keys call preventDefault, other keys do not', () => {
   for (const code of ['KeyZ', 'F5', 'Tab']) expect(press(code).preventDefault).not.toHaveBeenCalled();
 });
 
+test("Firefox quick-find keys (' / `) are swallowed without sending anything", () => {
+  const { race, press } = setup();
+  for (const code of ['Quote', 'Slash', 'Backquote']) expect(press(code).preventDefault).toHaveBeenCalled();
+  expect(race.command).not.toHaveBeenCalled();
+  expect(race.getUpTap).not.toHaveBeenCalled();
+  expect(race.reset).not.toHaveBeenCalled();
+});
+
 test('two different keys in the same tick both register', () => {
   const { race, press } = setup();
   press('KeyQ'); press('KeyU');

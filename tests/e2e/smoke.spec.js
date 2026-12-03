@@ -116,3 +116,30 @@ test('audio starts on the first key press', async ({ page }) => {
   await page.keyboard.press('KeyQ');
   expect(await page.evaluate(() => window.__audio?.ready)).toBe(true);
 });
+
+test('the winner is announced as soon as the first horse finishes', async ({ page }) => {
+  await open(page);
+  await waitRunning(page);
+  await race(page, () => window.__race.horses[0].debugTeleport(100.5));
+  await expect(page.getByText('PLAYER 1 WINS!')).toBeVisible();
+  expect(await race(page, () => window.__race.phase)).toBe('running');
+});
+
+test('a Race again button restarts after the finish', async ({ page }) => {
+  await open(page);
+  await waitRunning(page);
+  await race(page, () => { window.__race.horses[0].debugTeleport(100.5); window.__race.horses[1].debugTeleport(100.5); });
+  await page.getByRole('button', { name: 'Race again' }).click();
+  expect(await race(page, () => window.__race.phase)).toBe('countdown');
+});
+
+test('losing keyboard focus shows a click-to-play cover, clicking removes it', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await expect(page.getByText('Click to play')).toBeVisible();
+  await page.mouse.click(640, 360);
+  await expect(page.getByText('Click to play')).toBeHidden();
+  await waitRunning(page);
+  await page.keyboard.press('KeyQ');
+  expect(await race(page, () => window.__race.horses[0].legState.FL)).toBe('lifted');
+});

@@ -22,6 +22,12 @@ async function boot() {
   window.__audio = audio;
   window.addEventListener('keydown', () => audio.start(), { capture: true });
   attachKeyboard(window, race, { onTap: hud.flashKey });
+  hud.onRaceAgain(() => { race.reset(); canvas.focus?.(); });
+  // Inside an embedded viewer the page only hears the keyboard once it has focus.
+  window.addEventListener('blur', () => hud.setFocused(false));
+  window.addEventListener('focus', () => hud.setFocused(true));
+  window.addEventListener('pointerdown', () => { window.focus(); hud.setFocused(true); });
+  hud.setFocused(document.hasFocus());
 
   const resize = () => {
     const w = window.innerWidth, h = window.innerHeight;
