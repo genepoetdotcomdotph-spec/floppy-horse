@@ -33,6 +33,10 @@ export async function createRace({ horseCount = 2, countdown = 3 } = {}) {
       const h = race.horses[horseIndex];
       if (h) h.command(leg, action);
     },
+    getUpTap(horseIndex) {
+      const h = race.horses[horseIndex];
+      if (h) h.getUpTap();
+    },
     step() {
       for (const h of race.horses) h.update(DT);
       world.step();

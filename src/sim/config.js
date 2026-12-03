@@ -43,6 +43,12 @@ export const HORSE = {
   kickFriction: 3.0,
   // fall + get-up
   fallenDelay: 1.0,
+  downUpDot: 0.6,        // leaning further than this counts as down...
+  downHeight: 0.75,      // ...and so does the body being this close to the ground
+  getUpTaps: 15,
+  getUpDrain: 0.15,      // meter lost per second...
+  getUpGrace: 0.6,       // ...once the player has stopped mashing for this long
+  getUpTime: 1.0,        // seconds the righting move takes
 };
 
 // height of the torso centre when standing with straight legs

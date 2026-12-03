@@ -112,7 +112,27 @@ export function createHorse(RAPIER, world, { index, z, x = 0 }) {
     aim(legs[name], 0, H.standReach);
   }
 
-  let glide = 0;
+  let glide = 0, kickFlip = false;
+  // canonical standing pose of every body, relative to the torso
+  const home = bodies.map(b => {
+    const t = b.translation(), r = b.rotation();
+    return { b, off: { x: t.x - x, y: t.y - y0, z: t.z - z }, rot: { x: r.x, y: r.y, z: r.z, w: r.w } };
+  });
+  const ZERO = { x: 0, y: 0, z: 0 };
+  function place(px, py, pz, R = { x: 0, y: 0, z: 0, w: 1 }) {
+    for (const { b, off, rot } of home) {
+      const o = qrot(R, off);
+      b.setTranslation({ x: px + o.x, y: py + o.y, z: pz + o.z }, true);
+      b.setRotation(qmul(R, rot), true);
+      b.setLinvel(ZERO, true); b.setAngvel(ZERO, true);
+    }
+    standLegs();
+  }
+  function standLegs() {
+    for (const n of LEGS) { const L = legs[n]; L.state = 'down'; L.phase = 'idle'; aim(L, 0, H.standReach); }
+  }
+  let downFor = 0, upFor = 0, rise = null, sinceTap = 0, fallX = 0;
+
   const horse = {
     index, laneZ: z, torso, legs, bodies,
     get distance() { return torso.translation().x; },
@@ -142,7 +162,7 @@ export function createHorse(RAPIER, world, { index, z, x = 0 }) {
     // A leg command. The horse does not know or care where it came from.
     command(leg, action) {
       const L = legs[leg];
-      if (!L || !ACTIONS.includes(action)) return false;
+      if (!L || !ACTIONS.includes(action) || horse.gettingUp) return false;
       horse.taps++;
       for (const b of bodies) b.wakeUp();
       if (action === 'lift' && L.state === 'down') {
@@ -156,7 +176,65 @@ export function createHorse(RAPIER, world, { index, z, x = 0 }) {
       return true;
     },
     events: [],
+    fallen: false, getUpMeter: 0, gettingUp: false,
+    // Mash to get up. Only does anything for a fallen horse.
+    getUpTap() {
+      if (!horse.fallen || horse.gettingUp) return;
+      for (const b of bodies) b.wakeUp();
+      horse.getUpMeter = Math.min(1, horse.getUpMeter + 1 / H.getUpTaps);
+      sinceTap = 0;
+      // a visible kick: legs alternate between tucked and stretched
+      kickFlip = !kickFlip;
+      LEGS.forEach((n, i) => {
+        const tuck = (i % 2 === 0) === kickFlip;
+        aim(legs[n], tuck ? 0.25 : -0.15, tuck ? H.standReach - 0.35 : H.standReach + 0.05);
+      });
+      horse.events.push('kick');
+      if (horse.getUpMeter >= 1 - 1e-9) {
+        const t = torso.translation();
+        horse.gettingUp = true; horse.getUpMeter = 1;
+        rise = { t: 0, x: Math.min(t.x, fallX), z: t.z }; // never gain ground by falling
+        standLegs();
+        horse.events.push('getup');
+      }
+    },
+    debugTopple({ roll = Math.PI, pitch = 0 } = {}) {
+      const t = torso.translation();
+      place(t.x, 1.7, t.z, qmul(qaxis(1, 0, 0, roll), qaxis(0, 0, 1, pitch)));
+      downFor = 0; horse.fallen = false; horse.gettingUp = false; horse.getUpMeter = 0;
+    },
     update(dt) {
+      // --- fallen / get-up bookkeeping ---
+      const ty_ = torso.translation().y;
+      const down = horse.upDot < H.downUpDot || ty_ < H.downHeight;
+      if (horse.gettingUp) {
+        // The one allowed assist: heave the body upright where it lies.
+        rise.t += dt;
+        const k = rise.t / H.getUpTime;
+        const p = torso.translation(), q = torso.rotation();
+        const goalY = standY() + (k < 0.7 ? 0.25 : 0.02);
+        torso.setLinvel({ x: (rise.x - p.x) * 6, y: (goalY - p.y) * 6, z: (rise.z - p.z) * 6 }, true);
+        // rotation that takes the body from where it is to upright, facing down the track
+        let e = { x: -q.x, y: -q.y, z: -q.z, w: q.w };
+        if (e.w < 0) e = { x: -e.x, y: -e.y, z: -e.z, w: -e.w };
+        const sin = Math.hypot(e.x, e.y, e.z), ang = 2 * Math.atan2(sin, e.w);
+        const g = sin > 1e-6 ? Math.min(ang * 6, 5) / sin : 0;
+        torso.setAngvel({ x: e.x * g, y: e.y * g, z: e.z * g }, true);
+        if (k >= 1) {
+          horse.gettingUp = false; horse.fallen = false; horse.getUpMeter = 0;
+          downFor = 0; rise = null;
+          for (const b of bodies) { b.setLinvel(ZERO, true); b.setAngvel(ZERO, true); }
+        }
+      } else if (horse.fallen) {
+        sinceTap += dt;
+        if (sinceTap > H.getUpGrace) horse.getUpMeter = Math.max(0, horse.getUpMeter - H.getUpDrain * dt);
+        upFor = down ? 0 : upFor + dt;
+        if (upFor > 0.5) { horse.fallen = false; horse.getUpMeter = 0; downFor = 0; } // it righted itself
+      } else {
+        downFor = down ? downFor + dt : 0;
+        if (downFor >= H.fallenDelay) { horse.fallen = true; upFor = 0; fallX = torso.translation().x; horse.events.push('fall'); }
+      }
+
       let kicking = false;
       for (const n of LEGS) {
         const L = legs[n];
