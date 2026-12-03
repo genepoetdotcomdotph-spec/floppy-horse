@@ -28,11 +28,27 @@ export const HORSE = {
   angularDamping: 1.2,
   // hooves
   idleFriction: 1.0,
-  glideFriction: 0.25,   // other hooves while one leg is kicking
+  glideFriction: 0.12,   // other hooves while one leg is kicking
   ballastX: -0.12,
+  // leg moves. Each pose is where the hoof goes relative to the hip:
+  // x = metres forward of the hip, reach = metres below the hip.
+  standReach: 0.96,     // slightly crouched, so a stomp can press down further
+  liftX: 0.30, liftRise: 0.30,
+  plantX: 0.45,         // a stomp plants the hoof this far forward...
+  pushX: -0.40,         // ...and drags it this far back
+  press: 0.05,          // how much deeper than standing the kick presses
+  pushTime: 0.22,
+  recoverTime: 0.18,    // leg sliding back under the body after the kick
+  glideTail: 0.20,      // other hooves keep gliding this long after a kick ends
+  kickFriction: 3.0,
   // fall + get-up
   fallenDelay: 1.0,
 };
 
 // height of the torso centre when standing with straight legs
-export const STAND_Y = HORSE.hoofRadius * 2 + HORSE.lowerLen + HORSE.upperLen + HORSE.torsoHalf[1] - 0.06;
+// hip-to-hoof-centre link lengths used by the leg solver
+export const LINK1 = HORSE.upperLen;
+export const LINK2 = HORSE.lowerLen + 0.02;
+// height of the torso centre when standing
+export const HIP_DROP = HORSE.torsoHalf[1] - 0.06;
+export const standY = () => HORSE.hoofRadius + HORSE.standReach + HIP_DROP;

@@ -29,6 +29,10 @@ export async function createRace({ horseCount = 2, countdown = 3 } = {}) {
 
   const race = {
     world, horses: [], halfWidth,
+    command(horseIndex, leg, action) {
+      const h = race.horses[horseIndex];
+      if (h) h.command(leg, action);
+    },
     step() {
       for (const h of race.horses) h.update(DT);
       world.step();
