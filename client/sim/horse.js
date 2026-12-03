@@ -129,7 +129,8 @@ export function createHorse(RAPIER, world, { index, z, x = 0 }) {
     aim(legs[name], 0, H.standReach);
   }
 
-  let glide = 0, kickFlip = false, settle = 0;
+  let glide = 0, settle = 0;
+
   // canonical standing pose of every body, relative to the torso
   const home = bodies.map(b => {
     const t = b.translation(), r = b.rotation();
@@ -148,7 +149,51 @@ export function createHorse(RAPIER, world, { index, z, x = 0 }) {
   function standLegs() {
     for (const n of LEGS) { const L = legs[n]; L.state = 'down'; L.phase = 'idle'; aim(L, 0, H.standReach); }
   }
-  let stuckFor = 0, downFor = 0, upFor = 0, rise = null, sinceTap = 0, fallX = 0;
+  let stuckFor = 0, downFor = 0, rise = null, limpFor = 0, gait = 0;
+  let lead = null, leadVel = 0, lastLead = null; // null: no lead rope, the legs alone move it
+  const GAIT = ['BL', 'FL', 'BR', 'FR'];
+  function limp(on) {
+    for (const n of LEGS) {
+      const L = legs[n];
+      L.reach = null; L.shift = null;
+      if (on) {
+        L.hip.configureMotorPosition(0, 0, H.hipDamping * 0.05);
+        L.knee.configureMotorPosition(0, 0, H.kneeDamping * 0.05);
+      }
+    }
+    if (!on) standLegs();
+  }
+  // The lead rope: a horizontal spring toward the lead, a pull back to the lane centre,
+  // and a nudge to face down the track. Only while standing.
+  function lead_(dt) {
+    const t = torso.translation(), v = torso.linvel(), w = torso.angvel();
+    if (!totalMass) for (const b of bodies) totalMass += b.mass();
+    // the speed it wants: keep up with the typing, but slow down in time to stop on the lead
+    const gap = lead - t.x;
+    const want = gap > 0 ? Math.min(Math.max(0, leadVel) + H.leadGain * gap, Math.sqrt(2 * H.leadBrake * gap)) : 0;
+    let fx = totalMass * H.leadResponse * (want - v.x);
+    if (gap <= 0) fx = Math.min(fx, 0);              // never pulled past the lead
+    fx = Math.max(-H.leadMaxForce, Math.min(H.leadMaxForce, fx));
+    const fz = H.laneStiffness * (z - t.z) - H.laneDamping * v.z;
+    const ty = H.yawStiffness * horse.heading - H.yawDamping * w.y;
+    if (Math.abs(fx) + Math.abs(fz) + Math.abs(ty) < 5) return;
+    // spread over every part by weight, so the pull moves the whole horse and does not tip it
+    for (const b of bodies) {
+      const share = b.mass() / totalMass;
+      b.applyImpulse({ x: fx * dt * share, y: 0, z: fz * dt * share }, true);
+    }
+    torso.applyTorqueImpulse({ x: 0, y: ty * dt, z: 0 }, true);
+  }
+  let totalMass = 0;
+  function startRise(ms) {
+    limpFor = 0;
+    const t = torso.translation(), r = torso.rotation();
+    horse.fallen = true; horse.gettingUp = true;
+    rise = { t: 0, time: Math.max(0.05, ms / 1000), z, p0: { x: t.x, y: t.y, z: t.z }, q0: { x: r.x, y: r.y, z: r.z, w: r.w } };
+    torso.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
+    standLegs();
+    horse.events.push('getup');
+  }
 
   const horse = {
     index, laneZ: z, torso, legs, bodies,
@@ -192,38 +237,44 @@ export function createHorse(RAPIER, world, { index, z, x = 0 }) {
       return true;
     },
     events: [],
-    fallen: false, getUpMeter: 0, gettingUp: false,
-    // Mash to get up. Only does anything for a fallen horse.
-    getUpTap() {
-      if (!horse.fallen || horse.gettingUp) return;
+    fallen: false, gettingUp: false,
+    get lead() { return lead; },
+    // The official typed distance. While standing, the horse is led toward it.
+    setLead(px) { if (px === null || Number.isFinite(px)) lead = px; },
+    // One correct letter: the next leg action of a four-beat walk.
+    step() {
+      if (horse.fallen || horse.gettingUp) return false;
+      const leg = GAIT[Math.floor(gait / 2) % 4];
+      const action = gait % 2 === 0 ? 'lift' : 'stomp';
+      gait = (gait + 1) % 8;
+      return horse.command(leg, action);
+    },
+    // A typo: let go of the lead, go limp and trip forward onto the nose.
+    flop() {
+      if (horse.fallen || horse.gettingUp) return;
       for (const b of bodies) b.wakeUp();
-      horse.getUpMeter = Math.min(1, horse.getUpMeter + 1 / H.getUpTaps);
-      sinceTap = 0;
-      // a visible kick: legs alternate between tucked and stretched
-      kickFlip = !kickFlip;
-      LEGS.forEach((n, i) => {
-        const tuck = (i % 2 === 0) === kickFlip;
-        aim(legs[n], tuck ? 0.25 : -0.15, tuck ? H.standReach - 0.35 : H.standReach + 0.05);
-      });
-      horse.events.push('kick');
-      if (horse.getUpMeter >= 1 - 1e-9) {
-        const t = torso.translation();
-        horse.gettingUp = true; horse.getUpMeter = 1;
-        const r = torso.rotation();
-        // never gain ground by falling; end up back in the middle of your own lane
-        rise = { t: 0, x: Math.min(t.x, fallX), z, p0: { x: t.x, y: t.y, z: t.z }, q0: { x: r.x, y: r.y, z: r.z, w: r.w } };
-        torso.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
-        standLegs();
-        horse.events.push('getup');
-      }
+      horse.fallen = true; downFor = 0; stuckFor = 0; gait = 0;
+      limpFor = H.flopLimp; limp(true);
+      const t = torso.translation(), r = torso.rotation();
+      const head = qrot(r, { x: FIXED_PARTS[1].offset[0], y: FIXED_PARTS[1].offset[1], z: 0 });
+      torso.applyImpulseAtPoint({ x: H.flopImpulse * 0.6, y: -H.flopImpulse, z: 0 },
+        { x: t.x + head.x, y: t.y + head.y, z: t.z + head.z }, true);
+      horse.events.push('fall');
+    },
+    // Mistakes fixed: scramble up over ms, ending at the lead.
+    rise(ms = H.getUpTime * 1000) {
+      if (horse.gettingUp) return;
+      startRise(ms);
     },
     finishTime: null,
     // Put the horse back on its feet at x in its own lane, as good as new.
     resetAt(px) {
       torso.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
       place(px, standY(), z);
-      downFor = 0; glide = 0; rise = null;
-      horse.fallen = false; horse.gettingUp = false; horse.getUpMeter = 0;
+      downFor = 0; glide = 0; rise = null; limpFor = 0;
+      if (lead !== null) lead = px;
+      lastLead = lead; leadVel = 0;
+      horse.fallen = false; horse.gettingUp = false;
     },
     debugTeleport(px) { horse.resetAt(px); },
     // test hook: stand the horse upright where it is, without touching the fallen flag or leg targets
@@ -256,53 +307,52 @@ export function createHorse(RAPIER, world, { index, z, x = 0 }) {
       torso.setBodyType(RAPIER.RigidBodyType.Dynamic, true); rise = null;
       const t = torso.translation();
       place(t.x, 1.7, t.z, qmul(qaxis(1, 0, 0, roll), qaxis(0, 0, 1, pitch)));
-      downFor = 0; horse.fallen = false; horse.gettingUp = false; horse.getUpMeter = 0;
+      downFor = 0; limpFor = 0; horse.fallen = false; horse.gettingUp = false;
     },
     update(dt) {
       // --- fallen / get-up bookkeeping ---
       const ty_ = torso.translation().y;
       const down = horse.upDot < H.downUpDot || ty_ < H.downHeight;
+      // how fast the lead is moving, averaged
+      if (lead !== null && lastLead !== null) leadVel += ((lead - lastLead) / dt - leadVel) * Math.min(1, dt / H.leadVelTime);
+      else leadVel = 0;
+      lastLead = lead;
       if (horse.gettingUp) {
-        // The one allowed assist: heave the body upright where it lies.
-        // The body is carried along a smooth path; the legs dangle and follow through their joints.
+        // Carry the body along a smooth path to its spot; the legs dangle and follow through their joints.
         rise.t += dt;
-        const k = Math.min(1, rise.t / H.getUpTime);
+        const k = Math.min(1, rise.t / rise.time);
         const e = k * k * (3 - 2 * k);
         const lift = Math.sin(Math.PI * Math.min(1, k * 1.25)) * 0.5;
         torso.setNextKinematicTranslation({
-          x: rise.p0.x + (rise.x - rise.p0.x) * e,
+          x: rise.p0.x + ((lead ?? rise.p0.x) - rise.p0.x) * e,
           y: rise.p0.y + (standY() + 0.04 - rise.p0.y) * e + lift,
           z: rise.p0.z + (rise.z - rise.p0.z) * e,
         });
         torso.setNextKinematicRotation(slerp(rise.q0, { x: 0, y: 0, z: 0, w: 1 }, e));
         if (k >= 1) {
           torso.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
-          horse.gettingUp = false; horse.fallen = false; horse.getUpMeter = 0;
-          downFor = 0; rise = null;
+          horse.gettingUp = false; horse.fallen = false;
+          downFor = 0; stuckFor = 0; rise = null; gait = 0;
           for (const b of bodies) { b.setLinvel(ZERO, true); b.setAngvel(ZERO, true); }
         }
       } else if (horse.fallen) {
-        sinceTap += dt;
-        if (sinceTap > H.getUpGrace) horse.getUpMeter = Math.max(0, horse.getUpMeter - H.getUpDrain * dt);
-        const standing = horse.upDot > H.stuckUpDot; // upright again; standLegs() below lifts it the rest of the way
-        // the moment a kick rolls it back upright, put the legs back under it
-        if (standing && upFor === 0) standLegs();
-        upFor = standing ? upFor + dt : 0;
-        if (upFor > 0.5) { horse.fallen = false; horse.getUpMeter = 0; downFor = 0; } // it righted itself
+        if (limpFor > 0) { limpFor -= dt; if (limpFor <= 0) limp(false); }
       } else {
         downFor = down ? downFor + dt : 0;
-        // sitting like a dog, or propped on the other horse: not down, but not standing either
+        // sitting like a dog, or propped on another horse: not down, but not standing either
         const v = torso.linvel(), w = torso.angvel();
         const still = Math.hypot(v.x, v.y, v.z) < 0.3 && Math.hypot(w.x, w.y, w.z) < 0.5;
         const slumped = horse.upDot < H.stuckUpDot || ty_ < H.stuckHeight;
         stuckFor = slumped && still ? stuckFor + dt : 0;
-        if (downFor >= H.fallenDelay || stuckFor >= H.stuckDelay) {
-          stuckFor = 0; horse.fallen = true; upFor = 0; fallX = torso.translation().x; horse.events.push('fall'); }
+        // fell over without a typo (bumped, wedged): it gets itself back up
+        if (downFor >= H.fallenDelay || stuckFor >= H.stuckDelay) startRise(H.getUpTime * 1000);
+        else if (!down && lead !== null) lead_(dt);
       }
 
       let kicking = false;
       for (const n of LEGS) {
         const L = legs[n];
+        if (limpFor > 0) continue;
         if (L.phase === 'raise') {
           L.t += dt;
           const k = Math.min(1, L.t / H.liftTime);
@@ -341,10 +391,12 @@ export function createHorse(RAPIER, world, { index, z, x = 0 }) {
         }
       }
       glide = kicking ? H.glideTail : Math.max(0, glide - dt);
+      const led = lead !== null && !horse.fallen && !horse.gettingUp
+        && (lead - torso.translation().x > 0.05 || Math.abs(torso.linvel().x) > 0.3);
       for (const n of LEGS) {
         const L = legs[n];
-        const f = L.phase === 'push' ? H.kickFriction
-          : (glide > 0 || L.phase === 'recover') ? H.glideFriction : H.idleFriction;
+        const f = led ? H.glideFriction : L.phase === 'push' ? H.kickFriction
+          : (glide > 0 || led || L.phase === 'recover') ? H.glideFriction : H.idleFriction;
         if (f !== L.friction) { L.friction = f; L.hoof.setFriction(f); }
       }
     },

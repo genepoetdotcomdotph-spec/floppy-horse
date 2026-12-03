@@ -19,9 +19,9 @@ export function carefulWalk(race, horseIndex, { until, maxSeconds, maxTaps = Inf
     const err = h().heading - want;
     if (err > 0.06) leg = leg[0] + 'R';
     else if (err < -0.06) leg = leg[0] + 'L';
-    race.command(horseIndex, leg, 'lift'); taps++;
+    h().command(leg, 'lift'); taps++;
     stepFor(race, 0.15, watch);
-    race.command(horseIndex, leg, 'stomp'); taps++;
+    h().command(leg, 'stomp'); taps++;
     stepFor(race, 0.15, watch);
     seconds += 0.3;
   }

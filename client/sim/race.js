@@ -6,7 +6,8 @@ let ready = null;
 
 export function laneZ(i, n) { return (i - (n - 1) / 2) * TRACK.laneWidth; }
 
-export async function createRace({ horseCount = 2, countdown = 3 } = {}) {
+// Only the horses simulated on this computer are created. laneOf(i) puts horse i in a lane out of `lanes`.
+export async function createRace({ horseCount = 1, countdown = 0, laneOf = (i) => i, lanes = horseCount } = {}) {
   await (ready ??= RAPIER.init());
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = DT;
@@ -14,7 +15,7 @@ export async function createRace({ horseCount = 2, countdown = 3 } = {}) {
 
   const envGroups = (1 << 16) | 0xffff;
   const len = TRACK.endX - TRACK.startX, midX = (TRACK.endX + TRACK.startX) / 2;
-  const halfWidth = laneZ(horseCount - 1, horseCount) + TRACK.railOffset;
+  const halfWidth = laneZ(lanes - 1, lanes) + TRACK.railOffset;
   const fixed = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
   world.createCollider(RAPIER.ColliderDesc.cuboid(len / 2 + 20, 1, halfWidth + 20)
     .setTranslation(midX, -1, 0).setFriction(3).setCollisionGroups(envGroups), fixed);
@@ -42,7 +43,7 @@ export async function createRace({ horseCount = 2, countdown = 3 } = {}) {
     for (const h of race.horses) h.destroy();
     race.horses = [];
     for (let i = 0; i < horseCount; i++) {
-      race.horses.push(createHorse(RAPIER, world, { index: i, z: laneZ(i, horseCount) }));
+      race.horses.push(createHorse(RAPIER, world, { index: i, z: laneZ(laneOf(i), lanes) }));
     }
     lastGood = race.horses.map(() => 0);
   }
@@ -58,14 +59,6 @@ export async function createRace({ horseCount = 2, countdown = 3 } = {}) {
       race.phase = countdown > 0 ? 'countdown' : 'running';
     },
     drainEvents() { const e = events; events = []; return e; },
-    command(horseIndex, leg, action) {
-      const h = race.horses[horseIndex];
-      if (h && race.phase !== 'countdown' && h.finishTime === null) { h.command(leg, action); collect(); }
-    },
-    getUpTap(horseIndex) {
-      const h = race.horses[horseIndex];
-      if (h && race.phase !== 'countdown' && h.finishTime === null) { h.getUpTap(); collect(); }
-    },
     step() {
       if (race.phase === 'countdown') {
         race.countdownLeft = Math.max(0, race.countdownLeft - DT);
@@ -79,8 +72,8 @@ export async function createRace({ horseCount = 2, countdown = 3 } = {}) {
         // safety net: a horse flung out of the world goes back where it last was
         if (h.isLost(bounds)) {
           const fresh = createHorse(RAPIER, world, {
-            index: i, z: laneZ(i, horseCount), x: Math.max(0, Math.min(TRACK.length, lastGood[i])) });
-          fresh.taps = h.taps; fresh.finishTime = h.finishTime;
+            index: i, z: laneZ(laneOf(i), lanes), x: Math.max(0, Math.min(TRACK.length, lastGood[i])) });
+          fresh.taps = h.taps; fresh.finishTime = h.finishTime; fresh.setLead(h.lead);
           h.destroy();
           race.horses[i] = h = fresh;
         } else if (h.isSane()) {

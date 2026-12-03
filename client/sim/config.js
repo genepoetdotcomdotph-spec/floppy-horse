@@ -55,10 +55,17 @@ export const HORSE = {
   stuckUpDot: 0.9, stuckHeight: 0.9,
   downUpDot: 0.6,        // leaning further than this counts as down...
   downHeight: 0.75,      // ...and so does the body being this close to the ground
-  getUpTaps: 15,
-  getUpDrain: 0.15,      // meter lost per second...
-  getUpGrace: 0.6,       // ...once the player has stopped mashing for this long
-  getUpTime: 1.0,        // seconds the righting move takes
+  getUpTime: 1.2,        // seconds the righting move takes (Version 2: fixed typo penalty)
+  // Version 2: the horse is "led along" toward its official typed distance
+  leadGain: 3,           // extra m/s wanted per metre behind the lead
+  leadBrake: 6,          // m/s^2: slows this gently to stop on the lead
+  leadResponse: 6,       // how quickly (1/s) the horse's speed follows the wanted speed
+  leadMaxForce: 6000,
+  leadVelTime: 0.25,     // seconds over which the lead's speed is averaged
+  laneStiffness: 3000, laneDamping: 1500,   // pull back to the lane centre
+  yawStiffness: 1500, yawDamping: 600,      // keep facing down the track
+  flopLimp: 0.4,         // seconds the legs go limp on a typo
+  flopImpulse: 900,      // forward-down trip at the head (N s)
 };
 
 // height of the torso centre when standing with straight legs
