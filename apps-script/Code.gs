@@ -24,7 +24,13 @@ var MAX_WPM = 250;        // faster than this is not a human
 var TOP = 20;
 var SHEET_NAME = 'Results';
 
-function doGet() {
+function doGet(e) {
+  // ?fn=getLeaderboard&args=["medium","today"] answers with JSON (handy for checking the API in a browser)
+  if (e && e.parameter && e.parameter.fn) {
+    var args;
+    try { args = JSON.parse(e.parameter.args || '[]'); } catch (err) { return json_({ ok: false, error: 'bad args' }); }
+    return callApi_(e.parameter.fn, args);
+  }
   var out;
   if (GAME_URLS.length) {
     var page = null, tried = [];
@@ -128,4 +134,29 @@ function looksPasted_(times) {
     if (Number(times[i]) - Number(times[i - 7]) < 120) return true;
   }
   return false;
+}
+
+// ---------- JSON API for the GitHub Pages copy of the game ----------
+// The fast GitHub page loads the game from GitHub itself and only sends the leaderboard calls here,
+// as a POST whose body is {"fn": "...", "args": [...]}.
+
+var API = { getLeaderboard: getLeaderboard, submitScore: submitScore };
+
+function doPost(e) {
+  var req;
+  try { req = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'bad request' }); }
+  return callApi_(req && req.fn, req && req.args);
+}
+
+function callApi_(fn, args) {
+  if (!Object.prototype.hasOwnProperty.call(API, fn) || !Array.isArray(args)) return json_({ ok: false, error: 'unknown call' });
+  try {
+    return json_({ ok: true, result: API[fn].apply(null, args) });
+  } catch (err) {
+    return json_({ ok: false, error: String((err && err.message) || err) });
+  }
+}
+
+function json_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }

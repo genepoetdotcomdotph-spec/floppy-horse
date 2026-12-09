@@ -9,7 +9,7 @@ This repository holds two things:
 
 | Folder | What it is |
 |---|---|
-| `index.html`, `practice.html` | The pages GitHub shows. `practice.html` is the game itself. `index.html` is the front door: it shows the Apps Script game (with the shared leaderboard) once you paste its link in, and the plain practice game until then. |
+| `index.html`, `game.js`, `practice.html` | The pages GitHub shows. `index.html` is the front door: it loads `game.js` and keeps the leaderboard in your Apps Script project. `practice.html` is the whole game in one file (Apps Script fetches it when someone opens the `/exec` link). |
 | `apps-script/` | The Google Apps Script project. `Code.gs` serves the game and keeps the leaderboard in a Google Sheet in your Drive. |
 
 ## Set up the Apps Script game (about 5 minutes)
@@ -30,23 +30,25 @@ That's it. Apps Script fetches the game page from `practice.html` on this GitHub
 is nothing big to paste. The leaderboard Sheet ("Floppy Horse Race — Leaderboard") appears in your
 Google Drive after the first finished race.
 
-## Show the Apps Script game on your GitHub address
+## How the GitHub page works (fast loading)
 
-Open [`index.html`](index.html) on GitHub, click the ✏️ pencil, and paste your Web app URL
-between the quotes on the line
+<https://genepoetdotcomdotph-spec.github.io/floppy-horse/> loads the game straight from GitHub
+(`index.html` + `game.js`, which the browser keeps, so the next visit opens almost at once) and shows
+a download percentage while it loads. Only the leaderboard talks to Apps Script, as small JSON calls
+(`doPost` in `Code.gs`) to the Web app URL written in `index.html` as `window.FH_API`.
 
-```js
-const APPS_SCRIPT_URL = "";
-```
+After changing `Code.gs` in your Apps Script project, publish it with **Deploy → Manage deployments →
+✏️ Edit → Version: New version → Deploy**. The `/exec` link stays the same.
 
-Click **Commit changes**. About a minute later, <https://genepoetdotcomdotph-spec.github.io/floppy-horse/>
-shows the Apps Script game, leaderboard included, while the address bar keeps showing this site.
-(Google always adds a thin grey bar at the top of a public Apps Script app; it can't be turned off.)
+To point the page at a different Apps Script project, change the `window.FH_API = "…";` line in
+`index.html` (or put the link in `GAS_URL.txt` on the `full-website` branch and run `npm run build:gas`).
 
 ## Good to know
 
 - The practice-only game is always at `…/floppy-horse/practice.html`.
-- If you ever want Apps Script to work without this site, set `GAME_URL = ''` in `Code.gs` and also
+- Opening the `/exec` link directly still works (Apps Script then serves the whole game itself), but
+  it is slower than the GitHub page.
+- If you ever want Apps Script to work without this site, set `GAME_URLS = []` in `Code.gs` and also
   add the other files in `apps-script/` to the project (**+ → HTML**, same names, without `.html`).
 - The full website version — with live races against friends and strangers, a Node.js server and all
   the source code and tests — is on the [`full-website`](../../tree/full-website) branch.
