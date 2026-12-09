@@ -1,0 +1,8 @@
+node_modules
+dist
+test-results
+.superpowers
+scratch
+floppy-horse-race.html
+data
+dist-gas

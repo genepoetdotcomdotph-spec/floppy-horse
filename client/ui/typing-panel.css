@@ -1,0 +1,27 @@
+.typing { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); width: min(980px, calc(100vw - 32px));
+  padding: 14px 22px 18px; border-radius: 22px; background: rgba(255, 253, 246, .94); color: #264653;
+  border: 4px solid #264653; box-shadow: 0 10px 0 rgba(38,70,83,.35), 0 18px 40px rgba(0,0,0,.25); pointer-events: none; transition: border-color .15s, background .15s; }
+.typing[hidden] { display: none; }
+.typing-top { display: flex; align-items: center; gap: 14px; min-height: 30px; margin-bottom: 6px; }
+.typing-wpm { font-size: 26px; font-weight: 900; font-variant-numeric: tabular-nums; color: #264653; min-width: 120px; }
+.typing-wpm small { font-size: 13px; letter-spacing: 2px; opacity: .6; }
+.typing-banner { display: none; align-items: center; gap: 12px; font-size: 20px; font-weight: 900; }
+.typing.flopped .typing-banner, .typing.rising .typing-banner, .typing.done .typing-banner { display: flex; }
+.typing.flopped .typing-banner { color: #fff; background: #e63946; padding: 4px 16px 6px; border-radius: 12px; animation: wobble .3s infinite alternate; }
+.typing.rising .typing-banner { color: #8a5a00; }
+.typing.done .typing-banner { color: #06a77d; }
+.typing-rise { display: none; width: 160px; height: 12px; border-radius: 6px; background: rgba(38,70,83,.15); overflow: hidden; }
+.typing.rising .typing-rise { display: block; }
+.typing-rise div { height: 100%; width: 0; background: #ffd166; }
+.typing.flopped { border-color: #e63946; background: rgba(255, 238, 238, .96); }
+.typing-view { height: calc(2 * 1.55em); overflow: hidden; font-size: clamp(20px, 2.4vw, 30px); }
+.typing-text { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; line-height: 1.55; letter-spacing: .5px; }
+.typing-text .word { white-space: nowrap; }
+.typing-text .sp { white-space: pre-wrap; }
+.typing-text .ch { color: #264653; }
+.typing-text .ch.done { color: #9bb0ba; }
+.typing-text .ch.next { border-bottom: 4px solid #ffb703; background: rgba(255, 209, 102, .35); border-radius: 3px; animation: caret 1s steps(2) infinite; }
+.typing.flopped .typing-text .ch.next { animation: none; background: none; border-bottom-color: transparent; }
+.typing-wrong { color: #fff; background: #e63946; border-radius: 4px; padding: 0 1px; text-decoration: line-through wavy rgba(255,255,255,.6); }
+@keyframes caret { 50% { background: rgba(255, 209, 102, .1); } }
+@keyframes wobble { from { transform: rotate(-1.5deg); } to { transform: rotate(1.5deg); } }

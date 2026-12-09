@@ -1,0 +1,58 @@
+import { readFileSync } from 'node:fs';
+import { loadGas } from '../helpers/fake-gas.js';
+
+const steady = (n, gap = 150) => Array.from({ length: n }, (_, i) => i * gap);
+const result = (over = {}) => ({ name: 'Neigh Sayer', difficulty: 'easy', wpm: 62.4, accuracy: 0.97, flops: 1, chars: 120, charTimes: steady(120), ...over });
+
+test('the web page is the built game with every piece pulled in, and can be embedded', () => {
+  const { gas } = loadGas();
+  const out = gas.doGet();
+  expect(out.title).toBe('Floppy Horse Typing Race');
+  expect(out.meta.viewport).toContain('width=device-width');
+  expect(out.xfo).toBe('ALLOWALL');
+  expect(out.html).not.toContain('<?');
+  // identical to the one-file build, apart from the two Apps Script lines
+  const single = readFileSync(new URL('../../dist-gas/index.html', import.meta.url), 'utf8');
+  const cleaned = out.html.replace(/^<!--.*-->\n/, '').replace('<base target="_top">\n', '');
+  expect(cleaned).toBe(single);
+});
+
+test('a finished race is saved and the leaderboard keeps each nickname\'s best, fastest first', () => {
+  const { gas, books } = loadGas();
+  expect(gas.submitScore(result({ wpm: 50 }))).toEqual({ ok: true });
+  expect(gas.submitScore(result({ name: 'neigh sayer', wpm: 70 }))).toEqual({ ok: true });
+  expect(gas.submitScore(result({ name: 'Gallop Gal', wpm: 60 }))).toEqual({ ok: true });
+  expect(gas.submitScore(result({ name: 'Hard One', difficulty: 'hard', wpm: 90 }))).toEqual({ ok: true });
+  const board = gas.getLeaderboard('easy', 'all');
+  expect(board.map(r => [r.name, r.wpm])).toEqual([['neigh sayer', 70], ['Gallop Gal', 60]]);
+  expect(books.size).toBe(1);
+  expect(books.get('book1').sheet.rows[0]).toEqual(['at', 'name', 'difficulty', 'wpm', 'accuracy', 'flops']);
+});
+
+test('"today" only shows results from today (UTC)', () => {
+  let t = Date.UTC(2026, 11, 8, 23, 0);
+  const { gas } = loadGas({ now: () => t });
+  gas.submitScore(result({ name: 'Yesterday', wpm: 99 }));
+  t = Date.UTC(2026, 11, 9, 1, 0);
+  gas.submitScore(result({ name: 'Today', wpm: 40 }));
+  expect(gas.getLeaderboard('easy', 'today').map(r => r.name)).toEqual(['Today']);
+  expect(gas.getLeaderboard('easy', 'all').map(r => r.name)).toEqual(['Yesterday', 'Today']);
+});
+
+test('impossible, pasted or badly named results are refused', () => {
+  const { gas } = loadGas();
+  expect(gas.submitScore(result({ wpm: 400 }))).toMatchObject({ ok: false, reason: 'too fast to be human' });
+  expect(gas.submitScore(result({ charTimes: steady(120, 5) }))).toMatchObject({ ok: false, reason: 'looks pasted' });
+  expect(gas.submitScore(result({ name: '<b>x</b>' }))).toMatchObject({ ok: false });
+  expect(gas.submitScore(result({ difficulty: 'insane' }))).toMatchObject({ ok: false });
+  expect(gas.submitScore(null)).toMatchObject({ ok: false });
+  expect(gas.getLeaderboard('easy', 'all')).toEqual([]);
+});
+
+test('if the leaderboard sheet was deleted, a new one is made', () => {
+  const { gas, books } = loadGas();
+  gas.submitScore(result());
+  books.delete('book1');
+  expect(gas.submitScore(result())).toEqual({ ok: true });
+  expect(books.has('book2')).toBe(true);
+});

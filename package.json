@@ -1,0 +1,26 @@
+{
+  "name": "floppy-horse-race",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node build.mjs && node server/index.js",
+    "dev": "node build.mjs && node --watch-path=server --watch-path=shared server/index.js",
+    "test": "vitest run",
+    "build": "node build.mjs",
+    "e2e": "playwright test --trace off",
+    "build:gas": "node build.mjs --gas"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "three": "^0.187.0",
+    "ws": "^8.23.1",
+    "esbuild": "^0.28.2"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.63.0",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}
