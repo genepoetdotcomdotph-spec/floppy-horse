@@ -8,8 +8,26 @@ beforeAll(() => { execSync('node build.mjs --gas', { stdio: 'ignore' }); });
 const steady = (n, gap = 150) => Array.from({ length: n }, (_, i) => i * gap);
 const result = (over = {}) => ({ name: 'Neigh Sayer', difficulty: 'easy', wpm: 62.4, accuracy: 0.97, flops: 1, chars: 120, charTimes: steady(120), ...over });
 
-test('the web page is the built game with every piece pulled in, and can be embedded', () => {
+test('by default the web page is fetched from the GitHub site', () => {
+  const asked = [];
+  const { gas } = loadGas({ fetch: (url) => { asked.push(url); return { code: 200, body: '<!DOCTYPE html><title>Floppy Horse Typing Race</title>game' }; } });
+  const out = gas.doGet();
+  expect(asked).toEqual(['https://genepoetdotcomdotph-spec.github.io/floppy-horse/practice.html']);
+  expect(out.html).toContain('game');
+  expect(out.xfo).toBe('ALLOWALL');
+  expect(out.meta.viewport).toContain('width=device-width');
+});
+
+test('if the GitHub site cannot be reached, the page says so instead of breaking', () => {
+  const { gas } = loadGas({ fetch: () => ({ code: 404, body: '' }) });
+  const out = gas.doGet();
+  expect(out.html).toContain('could not be loaded');
+  expect(out.html).toContain('HTTP 404');
+});
+
+test('with GAME_URL empty, the web page is the built-in game with every piece pulled in, and can be embedded', () => {
   const { gas } = loadGas();
+  gas.GAME_URL = '';
   const out = gas.doGet();
   expect(out.title).toBe('Floppy Horse Typing Race');
   expect(out.meta.viewport).toContain('width=device-width');

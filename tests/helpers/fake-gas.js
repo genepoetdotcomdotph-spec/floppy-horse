@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import vm from 'node:vm';
 
-export function loadGas({ now = () => Date.now() } = {}) {
+export function loadGas({ now = () => Date.now(), fetch = null } = {}) {
   const dir = new URL('../../apps-script/', import.meta.url);
   const files = Object.fromEntries(readdirSync(dir).filter(f => f.endsWith('.html')).map(f => [f.replace(/\.html$/, ''), readFileSync(new URL(f, dir), 'utf8')]));
   const props = new Map(), cache = new Map(), books = new Map();
@@ -36,12 +36,14 @@ export function loadGas({ now = () => Date.now() } = {}) {
     },
     HtmlService: {
       XFrameOptionsMode: { ALLOWALL: 'ALLOWALL' },
+      createHtmlOutput: (html) => output(html),
       createHtmlOutputFromFile: (n) => output(files[n]),
       createTemplateFromFile: (n) => ({
         // the scriptlets Index.html uses: <?!= include('Name') ?>
         evaluate: () => output(files[n].replace(/<\?!=\s*include\('(\w+)'\)\s*\?>/g, (_, f) => ctx.include(f))),
       }),
     },
+    UrlFetchApp: { fetch: (url, opts) => { if (!fetch) throw new Error('no network in this test'); const r = fetch(url, opts); return { getResponseCode: () => r.code ?? 200, getContentText: () => r.body ?? '' }; } },
     JSON, Math, Number, String, Object, Array,
   };
   vm.createContext(ctx);

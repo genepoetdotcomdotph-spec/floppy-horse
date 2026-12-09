@@ -5,8 +5,14 @@
  * The sheet ("Floppy Horse Race — Leaderboard") is created in your Google Drive the first time
  * someone finishes a race. Its id is remembered in this script's properties.
  *
- * Everything except Code.gs, appsscript.json is made by `npm run build:gas` — do not edit those by hand.
+ * Two ways to give Apps Script the game page:
+ *   1. EASY: leave GAME_URL set. Apps Script fetches the page from your GitHub site each time it is
+ *      opened. The project then needs only this file and appsscript.json.
+ *   2. SELF-CONTAINED: set GAME_URL to '' and also add Index.html, Styles.html and Game1…Game6.html
+ *      to the project (they are made by `npm run build:gas`).
  */
+
+var GAME_URL = 'https://genepoetdotcomdotph-spec.github.io/floppy-horse/practice.html';
 
 var DIFFICULTIES = ['easy', 'medium', 'hard'];
 var MAX_WPM = 250;        // faster than this is not a human
@@ -14,7 +20,18 @@ var TOP = 20;
 var SHEET_NAME = 'Results';
 
 function doGet() {
-  return HtmlService.createTemplateFromFile('Index').evaluate()
+  var out;
+  if (GAME_URL) {
+    var res = UrlFetchApp.fetch(GAME_URL, { muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) {
+      return HtmlService.createHtmlOutput('<p style="font:18px system-ui;padding:2em">The game page could not be loaded from ' +
+        GAME_URL.replace(/&/g, '&amp;').replace(/</g, '&lt;') + ' (HTTP ' + res.getResponseCode() + '). Check GAME_URL in Code.gs.</p>');
+    }
+    out = HtmlService.createHtmlOutput(res.getContentText());
+  } else {
+    out = HtmlService.createTemplateFromFile('Index').evaluate();
+  }
+  return out
     .setTitle('Floppy Horse Typing Race')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
