@@ -1,0 +1,5 @@
+# Paste your Google Apps Script "Web app URL" on the line below (it ends in /exec), then push.
+# The GitHub Pages site will then show the Apps Script game (with the Google Sheet leaderboard)
+# inside your github.io address, so visitors never see the script.google.com link.
+# Leave it empty and the GitHub Pages site shows the practice-only game instead.
+

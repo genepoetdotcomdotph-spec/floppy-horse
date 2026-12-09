@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { loadGas } from '../helpers/fake-gas.js';
 
@@ -16,7 +16,7 @@ test('the web page is the built game with every piece pulled in, and can be embe
   expect(out.xfo).toBe('ALLOWALL');
   expect(out.html).not.toContain('<?');
   // identical to the one-file build, apart from the two Apps Script lines
-  const single = readFileSync(new URL('../../dist-gas/index.html', import.meta.url), 'utf8');
+  const single = readFileSync(new URL('../../dist-gas/practice.html', import.meta.url), 'utf8');
   const cleaned = out.html.replace(/^<!--.*-->\n/, '').replace('<base target="_top">\n', '');
   expect(cleaned).toBe(single);
 });
@@ -59,4 +59,31 @@ test('if the leaderboard sheet was deleted, a new one is made', () => {
   books.delete('book1');
   expect(gas.submitScore(result())).toEqual({ ok: true });
   expect(books.has('book2')).toBe(true);
+});
+
+// ---- the GitHub Pages window page (same file, so the builds never overlap) ----
+const EXEC = 'https://script.google.com/macros/s/AKfycbTEST_abc-123/exec';
+const build = () => execSync('node build.mjs --gas', { stdio: 'ignore' });
+let saved = null;
+beforeAll(() => { saved = existsSync('GAS_URL.txt') ? readFileSync('GAS_URL.txt', 'utf8') : null; });
+afterAll(() => { if (saved !== null) writeFileSync('GAS_URL.txt', saved); build(); });
+
+test('with an Apps Script link in GAS_URL.txt, the GitHub Pages page is a window onto that game', () => {
+  writeFileSync('GAS_URL.txt', `# the link\n\n${EXEC}\n`);
+  build();
+  const html = readFileSync('dist-gas/index.html', 'utf8');
+  expect(html).toContain(`<iframe id="game" src="${EXEC}"`);
+  expect(html).toContain('<title>Floppy Horse Typing Race</title>');
+  expect(html.length).toBeLessThan(5000);
+  expect(readFileSync('dist-gas/practice.html', 'utf8').length).toBeGreaterThan(1_000_000);
+});
+
+test('with no link, or a link that is not an Apps Script web app, the page is the practice game itself', () => {
+  for (const content of ['# nothing yet\n', 'https://evil.example.com/exec\n', 'https://script.google.com/home\n']) {
+    writeFileSync('GAS_URL.txt', content);
+    build();
+    const html = readFileSync('dist-gas/index.html', 'utf8');
+    expect(html).not.toContain('<iframe');
+    expect(html).toBe(readFileSync('dist-gas/practice.html', 'utf8'));
+  }
 });

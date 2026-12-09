@@ -42,6 +42,43 @@ if (!GAS) {
   await writeFile(`${dir}/Index.html`, `<!-- Made by \`npm run build:gas\` — do not edit by hand. -->\n${shell}`);
   // the same page in one file, to try in a browser without Google (leaderboard is offline there)
   await mkdir('dist-gas', { recursive: true });
-  await writeFile('dist-gas/index.html', page(css, js));
+  const standalone = page(css, js);
+  await writeFile('dist-gas/practice.html', standalone);
+  // GitHub Pages: a window onto the Apps Script game when its link is in GAS_URL.txt, else the practice page
+  const gasUrl = await appsScriptUrl();
+  await writeFile('dist-gas/index.html', gasUrl ? windowPage(gasUrl) : standalone);
+  console.log(gasUrl ? `dist-gas/index.html shows the Apps Script game at ${gasUrl}` : 'dist-gas/index.html is the practice-only game (no link in GAS_URL.txt)');
   console.log(`apps-script/: Index.html, Styles.html, ${pieces.map((p, i) => `Game${i + 1}.html ${(p.length / 1024).toFixed(0)} KB`).join(', ')}`);
+}
+
+// The first real line of GAS_URL.txt, if it is an Apps Script web-app link.
+async function appsScriptUrl() {
+  let text = '';
+  try { text = await readFile('GAS_URL.txt', 'utf8'); } catch { return null; }
+  const line = text.split('\n').map(l => l.trim()).find(l => l && !l.startsWith('#')) ?? '';
+  return /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(line) ? line : null;
+}
+
+// A page that fills the browser with the Apps Script game, so the address bar keeps showing this site.
+function windowPage(url) {
+  const head = template.slice(template.indexOf('<head>'), template.indexOf('<style>'));
+  return `<!DOCTYPE html>
+<html lang="en">
+${head}<style>
+html,body{margin:0;height:100%;background:#7ec850;overflow:hidden;font-family:system-ui,sans-serif}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0}
+#note{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);color:#fff;font-size:1.4rem;text-shadow:0 2px 6px #0006}
+</style>
+</head>
+<body>
+<div id="note">Saddling up the horses…</div>
+<iframe id="game" src="${url}" title="Floppy Horse Typing Race" allow="autoplay; clipboard-write" referrerpolicy="no-referrer"></iframe>
+<script>
+const f = document.getElementById('game');
+f.addEventListener('load', () => { document.getElementById('note').remove(); f.focus(); });
+addEventListener('click', () => f.focus());
+</script>
+</body>
+</html>
+`;
 }

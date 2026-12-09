@@ -107,6 +107,20 @@ moment.)
 **After changing the game**, run `npm run build:gas` to remake the `apps-script/` files, then
 `clasp push` (and **Deploy → Manage deployments → Edit → New version** to update the live link).
 
+## Play the Apps Script game behind your GitHub address
+
+You can keep the long `script.google.com/macros/…` link hidden. Open `GAS_URL.txt`, paste your
+Apps Script **Web app URL** (the one ending in `/exec`) on its own line, and push. From then on
+your GitHub Pages address shows the Apps Script game, Google Sheet leaderboard included, inside
+a full-screen window, while the address bar keeps showing `…github.io/floppy-horse/`.
+
+Things to know:
+
+- Google always puts a thin grey bar at the top of a public Apps Script app ("This application was
+  created by another user…"). It cannot be turned off; the game sits under it.
+- The practice-only page is still there at `…github.io/floppy-horse/practice.html`.
+- To go back to the plain demo, empty `GAS_URL.txt` and push.
+
 ## A demo on GitHub Pages
 
 Every push to `main` also builds a practice-only demo page. Turn it on once: repository

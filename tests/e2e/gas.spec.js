@@ -62,3 +62,37 @@ test('Apps Script: a finished practice race is saved to the Sheet and shows on t
   await expect(f.locator('.board-table')).toContainText('Sheet Star');
   await expect(f.getByText('Top 20 finished practice races')).toBeVisible();
 });
+
+test('GitHub Pages window: the Apps Script game plays inside the github.io page, typing included', async ({ page }) => {
+  test.setTimeout(120000);
+  const { gas } = loadGas();
+  await page.exposeFunction('__gasCall', (fn, args) => JSON.stringify(gas[fn](...JSON.parse(args)) ?? null));
+  const inner = gas.doGet().getContent().replace('<head>', `<head>${RUN}`);
+  const url = 'https://script.google.com/macros/s/AKfycbTEST_abc-123/exec';
+  // the window page exactly as build.mjs makes it, pointed at a stand-in for Google's /exec address
+  const { execSync } = await import('node:child_process');
+  const { readFileSync, writeFileSync } = await import('node:fs');
+  const saved = readFileSync('GAS_URL.txt', 'utf8');
+  writeFileSync('GAS_URL.txt', url + '\n');
+  try { execSync('node build.mjs --gas', { stdio: 'ignore' }); } finally { writeFileSync('GAS_URL.txt', saved); }
+  const outer = readFileSync('dist-gas/index.html', 'utf8');
+  execSync('node build.mjs --gas', { stdio: 'ignore' });
+  // Google shows the app inside its own sandboxed frame; that frame sits inside the github.io page
+  await page.route(url, r => r.fulfill({ contentType: 'text/html', body: `<style>body{margin:0}iframe{border:0;width:100vw;height:100vh}</style><iframe sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals" src="https://gas.test/app"></iframe>` }));
+  await page.route('https://gas.test/app', r => r.fulfill({ contentType: 'text/html', body: inner }));
+  await page.route('https://me.github.io/floppy-horse/', r => r.fulfill({ contentType: 'text/html', body: outer }));
+  await page.goto('https://me.github.io/floppy-horse/');
+  const frame = () => page.frames().find(x => x.url() === 'https://gas.test/app');
+  await expect.poll(() => !!frame(), { timeout: 30000 }).toBe(true);
+  await frame().waitForFunction(() => window.__app?.screen === 'menu', null, { timeout: 30000 });
+  expect(page.url()).toBe('https://me.github.io/floppy-horse/');
+  const f = page.frameLocator('iframe').frameLocator('iframe');
+  await f.locator('.nick').fill('Window Shopper');
+  await f.locator('.btn-practice').click();
+  await f.locator('.diff-easy').click();
+  await f.locator('.btn-go').click();
+  await frame().waitForFunction(() => window.__app.phase === 'running' && window.__app.game, null, { timeout: 20000 });
+  const text = await frame().evaluate(() => window.__app.game.text);
+  await page.keyboard.type(text.slice(0, 6), { delay: 60 });
+  expect(await frame().evaluate(() => window.__app.game.typing.correct)).toBe(6);
+});
