@@ -9,7 +9,7 @@ This repository holds two things:
 
 | Folder | What it is |
 |---|---|
-| `site/` | The pages GitHub shows. `practice.html` is the game itself. `index.html` is the front door: it shows the Apps Script game (with the shared leaderboard) once you paste its link in, and the plain practice game until then. |
+| `index.html`, `practice.html` | The pages GitHub shows. `practice.html` is the game itself. `index.html` is the front door: it shows the Apps Script game (with the shared leaderboard) once you paste its link in, and the plain practice game until then. |
 | `apps-script/` | The Google Apps Script project. `Code.gs` serves the game and keeps the leaderboard in a Google Sheet in your Drive. |
 
 ## Set up the Apps Script game (about 5 minutes)
@@ -26,13 +26,13 @@ This repository holds two things:
    (for the leaderboard) and "connect to an external service" (to load the game page from this site).
 6. Copy the **Web app URL** (it ends in `/exec`). Open it in a new tab — the game should load.
 
-That's it. Apps Script fetches the game page from `site/practice.html` on this GitHub site, so there
+That's it. Apps Script fetches the game page from `practice.html` on this GitHub site, so there
 is nothing big to paste. The leaderboard Sheet ("Floppy Horse Race — Leaderboard") appears in your
 Google Drive after the first finished race.
 
 ## Show the Apps Script game on your GitHub address
 
-Open [`site/index.html`](site/index.html) on GitHub, click the ✏️ pencil, and paste your Web app URL
+Open [`index.html`](index.html) on GitHub, click the ✏️ pencil, and paste your Web app URL
 between the quotes on the line
 
 ```js
