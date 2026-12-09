@@ -43,6 +43,20 @@ After changing `Code.gs` in your Apps Script project, publish it with **Deploy �
 To point the page at a different Apps Script project, change the `window.FH_API = "…";` line in
 `index.html` (or put the link in `GAS_URL.txt` on the `full-website` branch and run `npm run build:gas`).
 
+## Race with friends (share a link)
+
+On the GitHub page, type a nickname and click **Race with friends** → pick a difficulty → **Create race**.
+You get a link like `…/floppy-horse/#race-K7Q2XM`; send it to up to 5 friends. They open it, type a
+nickname, click **Join race**, and appear in your lobby. You click **Start race!**
+
+There is no game server: your browser (the host) runs the race, and your friends' browsers connect to
+it directly. PeerJS's free public service only helps the browsers find each other.
+
+- Keep your tab open while racing; if you close it or go back to the menu, the race ends for everyone.
+- A few strict office or school networks block direct connections; then the friend sees
+  "Can't reach that race".
+- Friend races are just for fun. Finished Practice races go on the leaderboard.
+
 ## Good to know
 
 - The practice-only game is always at `…/floppy-horse/practice.html`.
