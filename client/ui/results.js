@@ -2,7 +2,7 @@
 import { h, pct, placeText, medal, DIFF_LABEL } from './dom.js';
 import { HORSE_COLORS } from '../render/scene.js';
 
-export function resultsScreen({ rows, meId, difficulty, pb, online, againLabel = 'Race again', canAgain = true, onAgain, onMenu }) {
+export function resultsScreen({ rows, meId, difficulty, pb, online, note, againLabel = 'Race again', canAgain = true, onAgain, onMenu }) {
   const mine = rows.find(r => r.id === meId);
   const head = mine ? (mine.dnf ? 'Did not finish' : `${medal(mine.place)} ${placeText(mine.place)} place!`) : 'Results';
   const table = h('table.results-table', {},
@@ -23,7 +23,7 @@ export function resultsScreen({ rows, meId, difficulty, pb, online, againLabel =
       h('div.stat', {}, h('b', {}, String(mine.flops)), h('span', {}, mine.flops === 1 ? 'flop' : 'flops'))) : null,
     pb?.isNew ? h('div.new-pb', {}, '🎉 New personal best!') : pb?.best ? h('div.pb-line', {}, `Your best on ${DIFF_LABEL[difficulty]}: ${Math.round(pb.best.wpm)} WPM`) : null,
     table,
-    h('p.small', {}, online ? 'Online races count on the leaderboard.' : 'Practice never counts on the leaderboard.'),
+    h('p.small', {}, note ?? (online ? 'Online races count on the leaderboard.' : 'Practice never counts on the leaderboard.')),
     h('div.row', {},
       h('button.btn.btn-ghost', { type: 'button', onclick: onMenu }, 'Back to menu'),
       canAgain ? h('button.btn.btn-go', { type: 'button', onclick: onAgain }, againLabel) : h('div.wait', {}, againLabel))));

@@ -2,7 +2,7 @@
 import { h, pct, medal, DIFF_LABEL } from './dom.js';
 import { DIFFICULTIES } from '../../shared/protocol.js';
 
-export function leaderboardScreen({ onBack, fetchBoard }) {
+export function leaderboardScreen({ onBack, fetchBoard, note }) {
   let diff = 'medium', period = 'today';
   const body = h('div.board-body', {}, 'Loading…');
   const diffTabs = h('div.tabs', { role: 'tablist' });
@@ -32,6 +32,6 @@ export function leaderboardScreen({ onBack, fetchBoard }) {
   load();
   return h('div.screen', {}, h('div.card.board', {},
     h('h2', {}, '🏆 Leaderboard'), diffTabs, periodTabs, body,
-    h('p.small', {}, 'Top 20 from online races. "Today" is by UTC time.'),
+    h('p.small', {}, note ?? 'Top 20 from online races. "Today" is by UTC time.'),
     h('div.row', {}, h('button.btn.btn-ghost', { type: 'button', onclick: onBack }, '← Menu'))));
 }

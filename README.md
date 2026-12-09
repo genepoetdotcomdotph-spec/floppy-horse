@@ -66,6 +66,44 @@ Run `fly launch` in this folder (it finds the `Dockerfile`), then create a volum
 (`[mounts] source = "leaderboard"`, `destination = "/data"`). Keep one machine running, and set
 `DB_PATH=/data/leaderboard.db`.
 
+## Put it on Google Apps Script (free, practice + leaderboard)
+
+The `apps-script/` folder is a ready-made Google Apps Script web app. It has the same 3D game and
+**Practice**, and a **shared leaderboard kept in a Google Sheet** in your Google Drive (made for you
+the first time someone finishes a race). Live races with friends or strangers are not in this
+version: they need a server that stays connected, which Apps Script can't do.
+
+**The easy way, with `clasp` (Google's command-line tool):**
+
+```bash
+npm install -g @google/clasp
+clasp login
+clasp create --type webapp --title "Floppy Horse Race" --rootDir apps-script
+clasp push
+```
+
+Then open the project (`clasp open`), click **Deploy → New deployment → Web app**, set
+**Execute as: Me** and **Who has access: Anyone**, and click **Deploy**. Allow the permission it asks
+for (it only needs Google Sheets, for the leaderboard). The **Web app URL** it shows is your game link.
+
+> First time with clasp? Turn on the Apps Script API once at
+> <https://script.google.com/home/usersettings>.
+
+**Without installing anything:** at <https://script.google.com> make a **New project**, then copy each
+file from `apps-script/` into it with the same name: `Code.gs`, then **+ → HTML** for `Index`,
+`Styles`, `Game1` … `Game6`. Turn on **Project Settings → Show "appsscript.json"** and paste that
+file too. Then deploy as above. (The `Game` files are big — about 900 KB each — so pasting takes a
+moment.)
+
+**After changing the game**, run `npm run build:gas` to remake the `apps-script/` files, then
+`clasp push` (and **Deploy → Manage deployments → Edit → New version** to update the live link).
+
+## A demo on GitHub Pages
+
+Every push to `main` also builds a practice-only demo page. Turn it on once: repository
+**Settings → Pages → Source: GitHub Actions**. The link then shows under **Actions** and in
+Settings → Pages. (On GitHub Pages the leaderboard is offline — it's just the game.)
+
 ## Settings
 
 | Setting   | What it does                                  | Default                    |
@@ -94,6 +132,8 @@ npm test
 - `client/` — the 3D game in the browser (three.js for the picture, Rapier for the floppy physics).
 - `server/` — the race rooms, the matchmaker for quick races, and the leaderboard (SQLite).
 - `shared/` — the typing rules, texts and computer horses, used by both.
+- `apps-script/` — the Google Apps Script version (`Code.gs` keeps the leaderboard in a Google Sheet;
+  the other files are made by `npm run build:gas`).
 
 The server sees every key as it is typed and replays it with the same rules, so results
 can't be faked by editing the page. Results faster than 250 words per minute, or text that

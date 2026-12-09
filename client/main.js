@@ -18,6 +18,7 @@ import { pickText } from '../shared/texts.js';
 import { createBot, BOT_NAMES } from '../shared/bots.js';
 import { checkNickname } from '../shared/names.js';
 import { MSG, COUNTDOWN_MS } from '../shared/protocol.js';
+import { GAS, gasCall } from './platform.js';
 
 const MAX_STEPS_PER_FRAME = 15;   // physics keeps real time down to ~4 frames a second; a hidden tab never fast-forwards
 const MSGS = {
@@ -42,7 +43,11 @@ function show(name, el) {
   ui.classList.toggle('empty', !el);
   document.body.dataset.screen = name;
 }
+// On Apps Script the page lives inside Google's frame, so the address bar is never changed there.
+let gasPath = '/';
+const currentPath = () => (GAS ? gasPath : location.pathname);
 function go(path, replace = false) {
+  if (GAS) { gasPath = path; return; }
   if (location.pathname !== path) history[replace ? 'replaceState' : 'pushState'](null, '', path);
 }
 const isPhone = () => matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
@@ -164,8 +169,9 @@ async function boot() {
     let again = { label: 'Race again', can: true };
     if (online && room?.kind === 'friend' && room.hostId !== S.meId) again = { label: 'Waiting for the host…', can: false };
     if (online && room?.waiting) again = { label: 'Waiting for the next round…', can: false };
+    const note = GAS ? submitGas(mine) : undefined;
     show('results', resultsScreen({
-      rows, meId: S.round.meId, difficulty: S.difficulty, pb, online, againLabel: again.label, canAgain: again.can,
+      rows, meId: S.round.meId, difficulty: S.difficulty, pb, online, note, againLabel: again.label, canAgain: again.can,
       onAgain: () => {
         if (!online) return startPractice(S.practice);
         if (room.kind === 'quick') { S.quickSince = performance.now(); S.net.send({ type: MSG.QUICK }); return; }
@@ -174,6 +180,23 @@ async function boot() {
       onMenu: () => toMenu(),
     }));
     if (pb?.isNew) confetti();
+  }
+
+  // Apps Script: a finished practice race goes on the Google Sheet leaderboard. Returns the line shown under the results.
+  function submitGas(mine) {
+    const line = h('span', {}, '');
+    const name = S.practice?.name;
+    if (!mine || mine.dnf) { line.textContent = 'Finish the race to get on the leaderboard.'; return line; }
+    if (!name || name === 'You') { line.textContent = 'Pick a nickname on the menu to get on the leaderboard.'; return line; }
+    line.textContent = 'Saving to the leaderboard…';
+    gasCall('submitScore', {
+      name, difficulty: S.difficulty, wpm: mine.wpm, accuracy: mine.accuracy, flops: mine.flops,
+      chars: S.game?.text?.length ?? 0, charTimes: S.game?.typing?.charTimes ?? [],
+    }).then(
+      (r) => { line.textContent = r?.ok ? '🏆 Saved to the leaderboard!' : `Not saved: ${r?.reason ?? 'refused'}`; },
+      () => { line.textContent = "Couldn't reach the leaderboard right now."; },
+    );
+    return line;
   }
 
   // ---------- online ----------
@@ -272,6 +295,7 @@ async function boot() {
   }
 
   async function fetchBoard(difficulty, period) {
+    if (GAS) return gasCall('getLeaderboard', difficulty, period);
     const r = await fetch(`/api/leaderboard?difficulty=${difficulty}&period=${period}`);
     if (!r.ok) throw new Error('bad');
     return r.json();
@@ -279,7 +303,7 @@ async function boot() {
 
   // ---------- pages ----------
   async function route() {
-    const path = location.pathname;
+    const path = currentPath();
     const code = path.match(/^\/race\/([A-Za-z0-9]{1,8})\/?$/)?.[1]?.toUpperCase();
     if (S.mode !== null || S.race === null) await menuBackdrop();
     if (path === '/practice' || path === '/practice/') {
@@ -291,10 +315,12 @@ async function boot() {
     } else {
       go('/', true);
       show('menu', menuScreen({
+        online: !GAS,
         onQuick: (name) => online(name, () => { S.quickSince = performance.now(); S.net.send({ type: MSG.QUICK }); }),
         onFriends: (name) => { setNick(name); show('friends', friendsScreen({ onBack: () => route(), onCreate: (d) => online(name, () => S.net.send({ type: MSG.CREATE, difficulty: d })) })); },
         onPractice: (name) => { if (name !== 'You') setNick(name); go('/practice'); route(); },
-        onBoard: () => show('leaderboard', leaderboardScreen({ onBack: () => route(), fetchBoard })),
+        onBoard: () => show('leaderboard', leaderboardScreen({ onBack: () => route(), fetchBoard,
+          note: GAS ? 'Top 20 finished practice races. "Today" is by UTC time.' : undefined })),
       }));
     }
   }
