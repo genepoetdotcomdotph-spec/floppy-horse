@@ -13,6 +13,15 @@ the mistake and it scrambles back up (that costs you 1.2 seconds).
 It is one small Node.js program: it serves the website, runs the races live, and keeps the
 leaderboard in one file.
 
+**▶ Try the demo:** <https://genepoetdotcomdotph-spec.github.io/floppy-horse/> (practice only, no leaderboard).
+Three ways to host it, from free to full:
+
+| | Practice | Shared leaderboard | Live races with friends & strangers | Cost |
+|---|:-:|:-:|:-:|---|
+| **GitHub Pages** (the demo above) | ✅ | — | — | free |
+| **Google Apps Script** (see below) | ✅ | ✅ Google Sheet | — | free |
+| **Render** (full website, see below) | ✅ | ✅ | ✅ | ~$7/month |
+
 ## Play it on your own computer
 
 You need [Node.js](https://nodejs.org) version 22.13 or newer.
