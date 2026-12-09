@@ -1,5 +1,9 @@
 import { readFileSync } from 'node:fs';
+import { execSync } from 'node:child_process';
 import { loadGas } from '../helpers/fake-gas.js';
+
+// the page files come from the build, which a fresh checkout has not run yet
+beforeAll(() => { execSync('node build.mjs --gas', { stdio: 'ignore' }); });
 
 const steady = (n, gap = 150) => Array.from({ length: n }, (_, i) => i * gap);
 const result = (over = {}) => ({ name: 'Neigh Sayer', difficulty: 'easy', wpm: 62.4, accuracy: 0.97, flops: 1, chars: 120, charTimes: steady(120), ...over });

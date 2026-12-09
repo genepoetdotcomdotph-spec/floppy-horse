@@ -2,6 +2,9 @@ import { readFileSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { execSync } from 'node:child_process';
+
+beforeAll(() => { if (!existsSync('dist/index.html')) execSync('node build.mjs', { stdio: 'ignore' }); });
 
 test('render.yaml has a disk and DB_PATH on it', () => {
   const y = readFileSync('render.yaml', 'utf8');

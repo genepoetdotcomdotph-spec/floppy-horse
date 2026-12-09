@@ -26,8 +26,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run build && npm run build:gas
       - run: npx vitest run
-      - run: npm run build:gas
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist-gas
