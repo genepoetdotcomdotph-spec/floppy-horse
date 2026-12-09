@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Floppy Horse Typing Race</title>
+<meta name="description" content="A silly 3D typing race. Type to gallop — a typo makes your horse flop!">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐴</text></svg>">
+<style>
+html,body{margin:0;height:100%;background:#7ec850;overflow:hidden;font-family:system-ui,sans-serif}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0}
+#note{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);color:#fff;font-size:1.4rem;text-shadow:0 2px 6px #0006}
+</style>
+</head>
+<body>
+<div id="note">Saddling up the horses…</div>
+<script>
+// ╔══════════════════════════════════════════════════════════════════════════════════════╗
+// ║  PASTE YOUR GOOGLE APPS SCRIPT "WEB APP URL" BETWEEN THE QUOTES (it ends in /exec).  ║
+// ║  Visitors then play the Apps Script game (with the shared leaderboard) right here,   ║
+// ║  while the address bar keeps showing this site. Leave it empty for practice only.    ║
+// ╚══════════════════════════════════════════════════════════════════════════════════════╝
+const APPS_SCRIPT_URL = "";
+
+if (/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(APPS_SCRIPT_URL)) {
+  const f = document.createElement('iframe');
+  f.id = 'game'; f.src = APPS_SCRIPT_URL; f.title = 'Floppy Horse Typing Race';
+  f.allow = 'autoplay; clipboard-write'; f.referrerPolicy = 'no-referrer';
+  f.addEventListener('load', () => { document.getElementById('note')?.remove(); f.focus(); });
+  addEventListener('click', () => f.focus());
+  document.body.append(f);
+} else {
+  location.replace('practice.html');
+}
+</script>
+</body>
+</html>

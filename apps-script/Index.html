@@ -1,0 +1,22 @@
+<!-- Made by `npm run build:gas` — do not edit by hand. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Floppy Horse Typing Race</title>
+<meta name="description" content="A silly 3D typing race. Type to gallop — a typo makes your horse flop! Race friends by link, race strangers, or practise.">
+<meta property="og:title" content="Floppy Horse Typing Race">
+<meta property="og:description" content="Type to gallop. Typo? Your horse flops. Race your friends!">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐴</text></svg>">
+<style><?!= include('Styles') ?></style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud"></div>
+<div id="ui" class="empty"></div>
+<div id="loading">Saddling up the horses…</div>
+<script><?!= include('Game1') ?><?!= include('Game2') ?><?!= include('Game3') ?><?!= include('Game4') ?><?!= include('Game5') ?><?!= include('Game6') ?></script>
+</body>
+</html>
