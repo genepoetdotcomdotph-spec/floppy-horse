@@ -149,3 +149,13 @@ td.date { opacity: .6; font-size: 14px; }
   .logo h1 { font-size: 34px; }
   .stats { grid-template-columns: repeat(3, 1fr); }
 }
+
+/* music on/off, top right, in the game's own button style */
+.music-btn { position: fixed; top: 14px; right: 16px; z-index: 40; display: flex; align-items: center; gap: 8px; font: inherit; font-weight: 900; font-size: 14px; color: var(--ink); background: #fff; border: 3px solid var(--ink); border-radius: 999px; padding: 6px 14px 6px 6px; cursor: pointer; box-shadow: 0 4px 0 var(--ink); transition: transform .08s, box-shadow .08s, background .2s; }
+.music-btn:hover { background: #fffbea; }
+.music-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+.music-btn:focus-visible { outline: 3px solid var(--sun); outline-offset: 3px; }
+.music-ic { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 15px; color: #fff; background: var(--go-dark); transition: background .25s; }
+.music-btn.off .music-ic { background: #8a99a3; }
+.music-btn.off { color: #5b6b74; }
+body[data-screen="phone"] .music-btn { display: none; }

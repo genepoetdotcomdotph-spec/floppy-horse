@@ -71,6 +71,7 @@ async function boot() {
   const scene = createScene(canvas, { lanes: 4 });
   const cam = createCamera();
   const audio = createAudio();
+  S.audio = audio;   // for tests
   const hud = createRaceHud(document.getElementById('hud'));
   const panel = createTypingPanel(document.getElementById('hud'));
   hud.show(false);
@@ -384,6 +385,18 @@ async function boot() {
   // ---------- keys ----------
   addEventListener('keydown', () => audio.start(), { capture: true });
   addEventListener('pointerdown', () => audio.start(), { capture: true });
+
+  // music on/off, top right; the choice is remembered on this computer
+  const musicBtn = h('button.music-btn', { type: 'button', title: 'Background music on or off' });
+  const drawMusic = (on) => {
+    musicBtn.replaceChildren(h('span.music-ic', {}, on ? '♫' : '✕'), h('span', {}, on ? 'Music on' : 'Music off'));
+    musicBtn.classList.toggle('off', !on);
+    musicBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  };
+  drawMusic(audio.music);
+  musicBtn.addEventListener('click', () => { audio.start(); audio.setMusic(!audio.music); musicBtn.blur(); });
+  audio.onMusicChange(drawMusic);
+  document.body.append(musicBtn);
   attachTypingKeys(window, (k) => {
     if (S.screen !== 'race' || !S.game || S.phase !== 'running') return;
     S.game.onKey(k);
@@ -424,6 +437,7 @@ async function boot() {
       if (sec !== S.lastCount) { S.lastCount = sec; hud.countdown(sec); audio.play(sec > 0 ? 'beep' : 'go'); }
       if (left <= 0 && S.mode === 'solo' && S.soloPending) { const p = S.soloPending; S.soloPending = null; finishSeen = false; startGo(p.text, p.brains); }
     }
+    audio.setRacing(S.phase === 'running' || S.phase === 'countdown');
     if (S.game && (S.phase === 'running')) {
       const g = S.game;
       g.frame();

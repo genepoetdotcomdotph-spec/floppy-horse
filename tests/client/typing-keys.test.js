@@ -70,3 +70,17 @@ test('detach stops listening', () => {
   s.press('a');
   expect(s.got).toEqual([]);
 });
+
+test('keys typed into a text box (the nickname box) are left to the box', () => {
+  class FakeInput extends EventTarget { constructor() { super(); this.tagName = 'INPUT'; this.type = 'text'; } }
+  const input = new FakeInput();
+  const got = [];
+  attachTypingKeys(input, (k) => got.push(k));
+  for (const key of ['K', 'e', ' ', 'Backspace']) {
+    const e = new Event('keydown', { cancelable: true });
+    Object.assign(e, { key, repeat: false, ctrlKey: false, metaKey: false, altKey: false, isComposing: false, keyCode: 65 });
+    input.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
+  }
+  expect(got).toEqual([]);
+});

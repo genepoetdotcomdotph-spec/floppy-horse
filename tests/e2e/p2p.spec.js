@@ -50,7 +50,7 @@ test('friend race: host makes a link, a friend opens it, both race and both see 
   await host.page.waitForFunction(() => window.__app?.screen === 'menu', null, { timeout: 30000 });
   await expect(host.page.locator('.btn-friends')).toBeVisible();
   await expect(host.page.locator('.btn-quick')).toHaveCount(0);
-  await host.page.locator('.nick').fill(host.page.nick);
+  await host.page.locator('.nick').click(); await host.page.keyboard.type(host.page.nick, { delay: 40 });   // real key presses
   await host.page.locator('.btn-friends').click();
   await host.page.locator('.diff-easy').click();
   await host.page.locator('.btn-go').click();
@@ -61,7 +61,7 @@ test('friend race: host makes a link, a friend opens it, both race and both see 
 
   await friend.page.goto(link);
   await friend.page.waitForFunction(() => window.__app?.screen === 'join', null, { timeout: 30000 });
-  await friend.page.locator('.nick').fill(friend.page.nick);
+  await friend.page.locator('.nick').click(); await friend.page.keyboard.type(friend.page.nick, { delay: 40 });
   await friend.page.locator('.btn-go').click();
   await friend.page.waitForFunction(() => window.__app?.screen === 'lobby', null, { timeout: 30000 });
   // both lobbies list both horses
@@ -107,7 +107,7 @@ test('a link to a race that no longer exists says so and offers Practice', async
   const friend = await open(browser, 'Lonely Horse');
   await friend.page.goto(SITE + '#race-ZZZZZZ');
   await friend.page.waitForFunction(() => window.__app?.screen === 'join', null, { timeout: 30000 });
-  await friend.page.locator('.nick').fill(friend.page.nick);
+  await friend.page.locator('.nick').click(); await friend.page.keyboard.type(friend.page.nick, { delay: 40 });
   await friend.page.locator('.btn-go').click();
   await friend.page.waitForFunction(() => window.__app?.screen === 'msg-unreachable', null, { timeout: 30000 });
   await expect(friend.page.getByText("Can't reach that race")).toBeVisible();

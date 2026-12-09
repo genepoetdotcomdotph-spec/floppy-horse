@@ -13,6 +13,7 @@ const result = await build({
   bundle: true, minify: true, format: 'iife', write: false,
   target: 'es2020', legalComments: 'none',
   define: { __GAS__: GAS ? 'true' : 'false' },
+  loader: { '.mp3': 'dataurl' },   // the neigh and the cheer ride inside the game code
 });
 const js = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const css = (await Promise.all(['client/ui/screens.css', 'client/ui/typing-panel.css'].map(f => readFile(f, 'utf8')))).join('\n');
