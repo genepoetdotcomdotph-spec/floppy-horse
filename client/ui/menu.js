@@ -18,7 +18,7 @@ function nickBox(onChange) {
   return { el: h('div.nick-wrap', {}, h('label.nick-label', {}, '🏇 Nickname'), input, note), check, input };
 }
 
-export function menuScreen({ online = true, onQuick, onFriends, onPractice, onBoard }) {
+export function menuScreen({ online = true, friends = online, onQuick, onFriends, onPractice, onBoard }) {
   const nick = nickBox();
   const need = (fn) => () => { const r = nick.check(); if (!r.ok) { nick.input.focus(); nick.input.classList.add('shake'); setTimeout(() => nick.input.classList.remove('shake'), 400); return; } fn(r.name); };
   const bests = DIFFICULTIES.map(d => getBest(d)).filter(Boolean);
@@ -29,7 +29,7 @@ export function menuScreen({ online = true, onQuick, onFriends, onPractice, onBo
       nick.el,
       h('div.big-buttons', {},
         online ? h('button.btn.btn-quick', { type: 'button', onclick: need(onQuick) }, h('span.ic', {}, '⚡'), h('span', {}, 'Quick race', h('small', {}, 'Race strangers now'))) : null,
-        online ? h('button.btn.btn-friends', { type: 'button', onclick: need(onFriends) }, h('span.ic', {}, '🔗'), h('span', {}, 'Race with friends', h('small', {}, 'Get a link to share'))) : null,
+        friends ? h('button.btn.btn-friends', { type: 'button', onclick: need(onFriends) }, h('span.ic', {}, '🔗'), h('span', {}, 'Race with friends', h('small', {}, 'Get a link to share'))) : null,
         h('button.btn.btn-practice', { type: 'button', onclick: () => onPractice(nick.check().ok ? nick.check().name : 'You') }, h('span.ic', {}, '🎯'), h('span', {}, 'Practice', h('small', {}, 'Just you & computer horses'))),
         h('button.btn.btn-board', { type: 'button', onclick: onBoard }, h('span.ic', {}, '🏆'), h('span', {}, 'Leaderboard', h('small', {}, 'Fastest typists today'))),
       ),

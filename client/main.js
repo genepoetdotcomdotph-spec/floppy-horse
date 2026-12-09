@@ -19,13 +19,14 @@ import { createBot, BOT_NAMES } from '../shared/bots.js';
 import { checkNickname } from '../shared/names.js';
 import { MSG, COUNTDOWN_MS } from '../shared/protocol.js';
 import { GAS, gasCall } from './platform.js';
+import { P2P, P2P_LOST_MS, createHost, peerSocketClass, newCode, raceLink, codeFromHash } from './p2p.js';
 
 const MAX_STEPS_PER_FRAME = 15;   // physics keeps real time down to ~4 frames a second; a hidden tab never fast-forwards
 const MSGS = {
   ended: 'This race has ended — start a new one',
   racing: "Race in progress — you'll join the next round",
-  lost: 'Connection lost — back to menu',
-  unreachable: "Can't reach the game server — try Practice",
+  lost: P2P ? 'The race connection was lost' : 'Connection lost — back to menu',
+  unreachable: P2P ? "Can't reach that race" : "Can't reach the game server — try Practice",
   phone: 'Please play on a computer with a keyboard',
 };
 
@@ -45,9 +46,17 @@ function show(name, el) {
 }
 // On Apps Script the page lives inside Google's frame, so the address bar is never changed there.
 let gasPath = '/';
+// The GitHub Pages copy keeps a friend race in the address as #race-CODE (GitHub can't serve /race/CODE).
+if (P2P && codeFromHash()) gasPath = `/race/${codeFromHash()}`;
+function syncHash(path) {
+  if (!P2P) return;
+  const code = path.match(/^\/race\/([A-Za-z0-9]{1,8})\/?$/)?.[1];
+  const want = code ? `#race-${code}` : '';
+  if (location.hash !== want) history.replaceState(null, '', want || location.pathname + location.search);
+}
 const currentPath = () => (GAS ? gasPath : location.pathname);
 function go(path, replace = false) {
-  if (GAS) { gasPath = path; return; }
+  if (GAS) { gasPath = path; syncHash(path); return; }
   if (location.pathname !== path) history[replace ? 'replaceState' : 'pushState'](null, '', path);
 }
 const isPhone = () => matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
@@ -169,7 +178,7 @@ async function boot() {
     let again = { label: 'Race again', can: true };
     if (online && room?.kind === 'friend' && room.hostId !== S.meId) again = { label: 'Waiting for the host…', can: false };
     if (online && room?.waiting) again = { label: 'Waiting for the next round…', can: false };
-    const note = GAS ? submitGas(mine) : undefined;
+    const note = GAS ? (online ? 'Friend races are just for fun — finished Practice races go on the leaderboard.' : submitGas(mine)) : undefined;
     show('results', resultsScreen({
       rows, meId: S.round.meId, difficulty: S.difficulty, pb, online, note, againLabel: again.label, canAgain: again.can,
       onAgain: () => {
@@ -203,6 +212,8 @@ async function boot() {
   function message(key, extra = {}) {
     hud.show(false); panel.hide();
     S.phase = null; S.game = null;
+    if (P2P && key === 'unreachable' && !extra.text) extra = { ...extra, text: 'The host may have closed the race, or this network blocks direct connections. Ask the host for a new link, or try Practice.' };
+    if (P2P && key === 'lost' && !extra.text) extra = { ...extra, text: 'The host may have left or lost their internet. Ask them for a new link.' };
     const buttons = key === 'unreachable'
       ? [{ label: 'Back to menu', onClick: () => toMenu() }, { label: 'Try Practice', primary: true, onClick: () => { go('/practice'); route(); } }]
       : [{ label: key === 'ended' ? 'Start a new race' : 'Back to menu', primary: true, onClick: () => toMenu() }];
@@ -210,10 +221,18 @@ async function boot() {
   }
 
   function connect(name) {
-    if (S.net && !S.net.lost && S.welcomed && S.name === name) return S.welcomed;
+    const key = P2P ? `${S.p2p?.code}:${S.p2p?.host ? 'host' : 'join'}` : 'ws';
+    if (S.net && !S.net.lost && S.welcomed && S.name === name && S.netKey === key) return S.welcomed;
     S.net?.close();
-    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const net = createNet(`${proto}//${location.host}/ws`);
+    let net;
+    if (P2P) {
+      // host: a loop back into the room this tab runs; friend: a direct line to the host's browser
+      net = createNet(S.p2p.code, { WebSocketImpl: S.p2p.host ? S.p2p.host.Socket : peerSocketClass(), lostMs: P2P_LOST_MS });
+    } else {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      net = createNet(`${proto}//${location.host}/ws`);
+    }
+    S.netKey = key;
     S.net = net; S.name = name;
     let welcomed = false;
     S.welcomed = new Promise((ok, fail) => {
@@ -266,12 +285,12 @@ async function boot() {
     if (m.kind === 'quick' && S.quickCode !== m.code) { S.quickCode = m.code; S.quickSince = was?.kind === 'quick' ? S.quickSince : performance.now(); }
     const round = `${m.code}`;
     if (m.waiting) {
-      if (S.screen !== 'results') show('lobby', lobbyScreen({ room: m, link: location.href, onStart() {}, onLeave: leaveRoom }));
+      if (S.screen !== 'results') show('lobby', lobbyScreen({ room: m, link: P2P ? raceLink(m.code) : location.href, onStart() {}, onLeave: leaveRoom }));
       return;
     }
     if (m.phase === 'lobby') {
       S.mode = null; S.game = null; S.phase = null; hud.show(false); panel.hide();
-      show('lobby', lobbyScreen({ room: m, link: `${location.origin}/race/${m.code}`, quickSince: S.quickSince,
+      show('lobby', lobbyScreen({ room: m, link: P2P ? raceLink(m.code) : `${location.origin}/race/${m.code}`, quickSince: S.quickSince,
         onStart: () => S.net?.send({ type: MSG.START }), onLeave: leaveRoom }));
       return;
     }
@@ -288,10 +307,38 @@ async function boot() {
     toMenu();
   }
 
+  // peer-to-peer: the host's tab is the race, so leaving it ends the race for everyone
+  function stopP2P() {
+    if (!P2P || !S.p2p) return;
+    const p = S.p2p;
+    S.p2p = null;
+    if (S.net) { const n = S.net; S.net = null; S.welcomed = null; n.close(); }
+    p.host?.destroy();
+  }
+
   function toMenu() {
     if (S.room) { S.net?.send({ type: MSG.LEAVE }); S.room = null; }
+    stopP2P();
     go('/');
     route();
+  }
+
+  // Start hosting a friend race in this tab, then join it like anyone else.
+  async function hostRace(name, difficulty) {
+    show('connecting', messageScreen({ emoji: '🐎', title: 'Opening the stables…', buttons: [] }));
+    stopP2P();
+    for (let tries = 0; tries < 3; tries++) {
+      const host = createHost(newCode());
+      try { await host.ready; } catch (e) {
+        host.destroy();
+        if (e.type === 'unavailable-id') continue;   // that code is taken: pick another
+        return message('unreachable', { emoji: '📡', title: "Can't open a friend race right now",
+          text: 'The free service that connects the players could not be reached. Check your internet, or try Practice.' });
+      }
+      S.p2p = { code: host.code, host };
+      return online(name, () => S.net.send({ type: MSG.CREATE, difficulty }));
+    }
+    message('unreachable', { emoji: '📡', title: "Can't open a friend race right now", text: 'Please try again in a moment.' });
   }
 
   async function fetchBoard(difficulty, period) {
@@ -311,13 +358,16 @@ async function boot() {
       show('practice', practiceScreen({ name: nick.ok ? nick.name : 'You', onGo: startPractice, onBack: () => toMenu() }));
     } else if (code) {
       if (S.room?.code === code) return;
-      show('join', joinScreen({ code, onBack: () => toMenu(), onJoin: (name) => online(name, () => S.net.send({ type: MSG.JOIN, code })) }));
+      show('join', joinScreen({ code, onBack: () => toMenu(), onJoin: (name) => {
+        if (P2P && !(S.p2p?.code === code)) { stopP2P(); S.p2p = { code, host: null }; }
+        online(name, () => S.net.send({ type: MSG.JOIN, code }));
+      } }));
     } else {
       go('/', true);
       show('menu', menuScreen({
-        online: !GAS,
+        online: !GAS, friends: !GAS || P2P,
         onQuick: (name) => online(name, () => { S.quickSince = performance.now(); S.net.send({ type: MSG.QUICK }); }),
-        onFriends: (name) => { setNick(name); show('friends', friendsScreen({ onBack: () => route(), onCreate: (d) => online(name, () => S.net.send({ type: MSG.CREATE, difficulty: d })) })); },
+        onFriends: (name) => { setNick(name); show('friends', friendsScreen({ onBack: () => route(), onCreate: (d) => (P2P ? hostRace(name, d) : online(name, () => S.net.send({ type: MSG.CREATE, difficulty: d }))) })); },
         onPractice: (name) => { if (name !== 'You') setNick(name); go('/practice'); route(); },
         onBoard: () => show('leaderboard', leaderboardScreen({ onBack: () => route(), fetchBoard,
           note: GAS ? 'Top 20 finished practice races. "Today" is by UTC time.' : undefined })),
@@ -325,6 +375,11 @@ async function boot() {
     }
   }
   addEventListener('popstate', () => { if (S.room) { S.net?.send({ type: MSG.LEAVE }); S.room = null; } route(); });
+  // someone pastes a different race link into the address bar of an open tab
+  if (P2P) addEventListener('hashchange', () => {
+    const code = codeFromHash();
+    if (code && S.room?.code !== code) { if (S.room) { S.net?.send({ type: MSG.LEAVE }); S.room = null; } stopP2P(); gasPath = `/race/${code}`; route(); }
+  });
 
   // ---------- keys ----------
   addEventListener('keydown', () => audio.start(), { capture: true });
