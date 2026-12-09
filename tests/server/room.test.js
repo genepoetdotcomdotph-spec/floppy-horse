@@ -73,7 +73,7 @@ test('a key arriving just before the server tick that starts the race still coun
   expect(s.room.players.get('a').typing.correct).toBe(1);
 });
 
-test('server applies the 1200 ms get-up on its own clock', () => {
+test('server lets the player type on the moment the last typo is fixed', () => {
   const s = setup();
   s.room.join('a', 'Alice'); s.room.start('a');
   const text = s.go().text;
@@ -81,11 +81,8 @@ test('server applies the 1200 ms get-up on its own clock', () => {
   s.type('a', '#');                                     // typo: flop
   expect(s.last('a', MSG.PROGRESS)).toMatchObject({ id: 'a', correct: 3, wrongCount: 1, phase: 'flopped', flops: 1 });
   s.type('a', ['Backspace']);
-  expect(s.last('a', MSG.PROGRESS)).toMatchObject({ phase: 'rising', wrongCount: 0, riseIn: GETUP_MS });
-  s.type('a', text[3], 100);                            // too soon: ignored
-  expect(s.room.players.get('a').typing.correct).toBe(3);
-  s.advance(GETUP_MS);
-  s.room.key('a', text[3], s.sinceGo());
+  expect(s.last('a', MSG.PROGRESS)).toMatchObject({ phase: 'ok', wrongCount: 0 });
+  s.type('a', text[3], 10);                             // straight away: counts
   expect(s.room.players.get('a').typing.correct).toBe(4);
 });
 
@@ -95,8 +92,8 @@ test('a client timestamp from the future is clamped to now', () => {
   const text = s.go().text;
   s.type('a', '#');
   s.room.key('a', 'Backspace', s.sinceGo() + 5000);   // claims it fixed it 5 s from now
-  s.room.key('a', text[0], s.sinceGo() + 5000);       // ...and typed on after the get-up
-  expect(s.room.players.get('a').typing.correct).toBe(0);
+  s.room.key('a', text[0], s.sinceGo() + 5000);       // ...and typed on
+  expect(s.room.players.get('a').typing.correct).toBe(1);
   expect(s.room.players.get('a').lastKeyT).toBeLessThanOrEqual(s.clock.t);
 });
 

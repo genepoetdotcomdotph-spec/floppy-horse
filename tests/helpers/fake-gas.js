@@ -44,6 +44,10 @@ export function loadGas({ now = () => Date.now(), fetch = null } = {}) {
       }),
     },
     UrlFetchApp: { fetch: (url, opts) => { if (!fetch) throw new Error('no network in this test'); const r = fetch(url, opts); return { getResponseCode: () => r.code ?? 200, getContentText: () => r.body ?? '' }; } },
+    ContentService: {
+      MimeType: { JSON: 'JSON' },
+      createTextOutput: (text) => { const o = { text, mime: null, getContent: () => o.text, setMimeType(m) { o.mime = m; return o; } }; return o; },
+    },
     JSON, Math, Number, String, Object, Array,
   };
   vm.createContext(ctx);

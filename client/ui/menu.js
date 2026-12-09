@@ -1,3 +1,4 @@
+import { GAS } from '../platform.js';
 // Home page, nickname box, practice setup, join-by-link and message screens.
 import { h, DIFF_LABEL, DIFF_HINT, getBest, getNick } from './dom.js';
 import { checkNickname } from '../../shared/names.js';
@@ -71,7 +72,7 @@ export function practiceScreen({ name, onGo, onBack }) {
   showBest();
   return h('div.screen', {}, h('div.card', {},
     h('h2', {}, '🎯 Practice'),
-    h('p.sub', {}, 'Just for fun — practice never counts on the leaderboard.'),
+    h('p.sub', {}, GAS ? 'Type a nickname on the menu and your finished races go on the leaderboard.' : 'Just for fun — practice never counts on the leaderboard.'),
     difficultyPicker(diff, (d) => { diff = d; showBest(); }),
     h('div.bots', {}, h('span', {}, 'Computer horses'),
       h('button.step', { type: 'button', 'aria-label': 'Fewer computer horses', onclick: step(-1) }, '−'), count,

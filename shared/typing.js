@@ -2,8 +2,9 @@
 // Time is passed in (ms) so the server can replay keys on its own clock.
 // A fallen horse holds at most this many red letters; more keys are ignored until Backspace.
 export const MAX_WRONG = 20;
+import { GETUP_MS } from './protocol.js';
 
-export function createTyping(text, { getUpMs = 1200 } = {}) {
+export function createTyping(text, { getUpMs = GETUP_MS } = {}) {
   const ty = {
     text, correct: 0, wrong: '', phase: 'ok', riseUntil: null,
     keystrokes: 0, correctKeystrokes: 0, flops: 0, charTimes: [],
@@ -19,7 +20,8 @@ export function createTyping(text, { getUpMs = 1200 } = {}) {
         if (!ty.wrong) return 'ignored';
         ty.wrong = ty.wrong.slice(0, -1);
         if (ty.wrong) return 'wrong';
-        ty.phase = 'rising'; ty.riseUntil = t + getUpMs;
+        if (getUpMs > 0) { ty.phase = 'rising'; ty.riseUntil = t + getUpMs; }
+        else ty.phase = 'ok';
         return 'fixed';
       }
       if (typeof k !== 'string' || k.length !== 1) return 'ignored';

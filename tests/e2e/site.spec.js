@@ -77,7 +77,7 @@ test('friend race: create, copy link, second browser joins by link, host starts,
   await ctxA.close(); await ctxB.close();
 });
 
-test('a typo flops, letters are ignored until Backspace, then the horse gets up', async ({ page }) => {
+test('a typo flops, letters are ignored until Backspace, then the horse is up at once', async ({ page }) => {
   await home(page);
   await page.fill('.nick', 'Flopper');
   const text = await practice(page);
@@ -90,11 +90,11 @@ test('a typo flops, letters are ignored until Backspace, then the horse gets up'
   expect(await app(page, () => window.__app.game.typing.correct)).toBe(5);
   expect(await app(page, () => window.__app.game.typing.wrong)).toBe('#' + text.slice(5, 8));
   for (let i = 0; i < 4; i++) await page.keyboard.press('Backspace');
-  await expect(page.getByText('Getting up…')).toBeVisible();
-  await page.waitForFunction(() => !window.__app.race.horses[0].fallen, null, { timeout: 6000 });
-  expect(await app(page, () => window.__app.race.horses[0].upDot)).toBeGreaterThan(0.9);
-  await typeText(page, text.slice(5, 9));
+  expect(await app(page, () => window.__app.game.typing.phase)).toBe('ok');      // no waiting to get up
+  await typeText(page, text.slice(5, 9));                                       // keys count straight away
   expect(await app(page, () => window.__app.game.typing.correct)).toBe(9);
+  await page.waitForFunction(() => !window.__app.race.horses[0].fallen, null, { timeout: 2000 });
+  expect(await app(page, () => window.__app.race.horses[0].upDot)).toBeGreaterThan(0.9);
 });
 
 test('quick race alone starts within 15 s with computer horses', async ({ page }) => {

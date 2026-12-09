@@ -6,28 +6,46 @@
  * someone finishes a race. Its id is remembered in this script's properties.
  *
  * Two ways to give Apps Script the game page:
- *   1. EASY: leave GAME_URL set. Apps Script fetches the page from your GitHub site each time it is
+ *   1. EASY: leave GAME_URLS filled in. Apps Script fetches the page from your GitHub site each time it is
  *      opened. The project then needs only this file and appsscript.json.
- *   2. SELF-CONTAINED: set GAME_URL to '' and also add Index.html, Styles.html and Game1…Game6.html
+ *   2. SELF-CONTAINED: set GAME_URLS to [] and also add Index.html, Styles.html and Game1…Game6.html
  *      to the project (they are made by `npm run build:gas`).
  */
 
-var GAME_URL = 'https://genepoetdotcomdotph-spec.github.io/floppy-horse/practice.html';
+// Apps Script tries these addresses in order and uses the first one that answers,
+// so the game still loads if the GitHub site is down or being rebuilt.
+var GAME_URLS = [
+  'https://genepoetdotcomdotph-spec.github.io/floppy-horse/practice.html',
+  'https://raw.githubusercontent.com/genepoetdotcomdotph-spec/floppy-horse/main/practice.html'
+];
 
 var DIFFICULTIES = ['easy', 'medium', 'hard'];
 var MAX_WPM = 250;        // faster than this is not a human
 var TOP = 20;
 var SHEET_NAME = 'Results';
 
-function doGet() {
+function doGet(e) {
+  // ?fn=getLeaderboard&args=["medium","today"] answers with JSON (handy for checking the API in a browser)
+  if (e && e.parameter && e.parameter.fn) {
+    var args;
+    try { args = JSON.parse(e.parameter.args || '[]'); } catch (err) { return json_({ ok: false, error: 'bad args' }); }
+    return callApi_(e.parameter.fn, args);
+  }
   var out;
-  if (GAME_URL) {
-    var res = UrlFetchApp.fetch(GAME_URL, { muteHttpExceptions: true });
-    if (res.getResponseCode() !== 200) {
-      return HtmlService.createHtmlOutput('<p style="font:18px system-ui;padding:2em">The game page could not be loaded from ' +
-        GAME_URL.replace(/&/g, '&amp;').replace(/</g, '&lt;') + ' (HTTP ' + res.getResponseCode() + '). Check GAME_URL in Code.gs.</p>');
+  if (GAME_URLS.length) {
+    var page = null, tried = [];
+    for (var i = 0; i < GAME_URLS.length && !page; i++) {
+      try {
+        var res = UrlFetchApp.fetch(GAME_URLS[i], { muteHttpExceptions: true });
+        if (res.getResponseCode() === 200 && res.getContentText().indexOf('<canvas id="game"') > -1) page = res.getContentText();
+        else tried.push(GAME_URLS[i] + ' (HTTP ' + res.getResponseCode() + ')');
+      } catch (e) { tried.push(GAME_URLS[i] + ' (' + e.message + ')'); }
     }
-    out = HtmlService.createHtmlOutput(res.getContentText());
+    if (!page) {
+      return HtmlService.createHtmlOutput('<p style="font:18px system-ui;padding:2em">The game page could not be loaded. Tried:<br>' +
+        tried.join('<br>').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/&lt;br>/g, '<br>') + '<br>Check GAME_URLS in Code.gs.</p>');
+    }
+    out = HtmlService.createHtmlOutput(page);
   } else {
     out = HtmlService.createTemplateFromFile('Index').evaluate();
   }
@@ -116,4 +134,29 @@ function looksPasted_(times) {
     if (Number(times[i]) - Number(times[i - 7]) < 120) return true;
   }
   return false;
+}
+
+// ---------- JSON API for the GitHub Pages copy of the game ----------
+// The fast GitHub page loads the game from GitHub itself and only sends the leaderboard calls here,
+// as a POST whose body is {"fn": "...", "args": [...]}.
+
+var API = { getLeaderboard: getLeaderboard, submitScore: submitScore };
+
+function doPost(e) {
+  var req;
+  try { req = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'bad request' }); }
+  return callApi_(req && req.fn, req && req.args);
+}
+
+function callApi_(fn, args) {
+  if (!Object.prototype.hasOwnProperty.call(API, fn) || !Array.isArray(args)) return json_({ ok: false, error: 'unknown call' });
+  try {
+    return json_({ ok: true, result: API[fn].apply(null, args) });
+  } catch (err) {
+    return json_({ ok: false, error: String((err && err.message) || err) });
+  }
+}
+
+function json_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }

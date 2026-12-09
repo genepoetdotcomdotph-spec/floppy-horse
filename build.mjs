@@ -3,6 +3,7 @@
 //   node build.mjs --gas    -> apps-script/ files for Google Apps Script, plus dist-gas/index.html to try it locally
 import { build } from 'esbuild';
 import { readFile, writeFile, mkdir, readdir, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 
 const GAS = process.argv.includes('--gas');
 const CHUNK = 900 * 1024;   // Apps Script's editor copes better with several smaller files
@@ -44,10 +45,12 @@ if (!GAS) {
   await mkdir('dist-gas', { recursive: true });
   const standalone = page(css, js);
   await writeFile('dist-gas/practice.html', standalone);
-  // GitHub Pages: a window onto the Apps Script game when its link is in GAS_URL.txt, else the practice page
+  // GitHub Pages: a small page that downloads the game code from GitHub (fast, and kept by the browser
+  // for the next visit) and sends only the leaderboard calls to the Apps Script link in GAS_URL.txt
   const gasUrl = await appsScriptUrl();
-  await writeFile('dist-gas/index.html', gasUrl ? windowPage(gasUrl) : standalone);
-  console.log(gasUrl ? `dist-gas/index.html shows the Apps Script game at ${gasUrl}` : 'dist-gas/index.html is the practice-only game (no link in GAS_URL.txt)');
+  await writeFile('dist-gas/game.js', js);
+  await writeFile('dist-gas/index.html', fastPage(css, js, gasUrl));
+  console.log(gasUrl ? `dist-gas/index.html: the game from GitHub, leaderboard at ${gasUrl}` : 'dist-gas/index.html: the game from GitHub, no leaderboard (no link in GAS_URL.txt)');
   console.log(`apps-script/: Index.html, Styles.html, ${pieces.map((p, i) => `Game${i + 1}.html ${(p.length / 1024).toFixed(0)} KB`).join(', ')}`);
 }
 
@@ -59,26 +62,30 @@ async function appsScriptUrl() {
   return /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(line) ? line : null;
 }
 
-// A page that fills the browser with the Apps Script game, so the address bar keeps showing this site.
-function windowPage(url) {
-  const head = template.slice(template.indexOf('<head>'), template.indexOf('<style>'));
-  return `<!DOCTYPE html>
-<html lang="en">
-${head}<style>
-html,body{margin:0;height:100%;background:#7ec850;overflow:hidden;font-family:system-ui,sans-serif}
-iframe{position:fixed;inset:0;width:100%;height:100%;border:0}
-#note{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);color:#fff;font-size:1.4rem;text-shadow:0 2px 6px #0006}
-</style>
-</head>
-<body>
-<div id="note">Saddling up the horses…</div>
-<iframe id="game" src="${url}" title="Floppy Horse Typing Race" allow="autoplay; clipboard-write" referrerpolicy="no-referrer"></iframe>
-<script>
-const f = document.getElementById('game');
-f.addEventListener('load', () => { document.getElementById('note').remove(); f.focus(); });
-addEventListener('click', () => f.focus());
-</script>
-</body>
-</html>
-`;
+// The GitHub Pages front door: the game's styles and a little loader that fetches game.js with a progress
+// count, then runs it. FH_API tells the game where the leaderboard lives (empty: practice only).
+function fastPage(css, js, api) {
+  const v = createHash('sha1').update(js).digest('hex').slice(0, 10);   // new code, new address: no stale copies
+  const size = Buffer.byteLength(js, 'utf8');
+  const loader = `<script>
+window.FH_API = ${JSON.stringify(api || '')};
+(function () {
+  var src = 'game.js?v=${v}', SIZE = ${size}, el = document.getElementById('loading'), base = el.textContent;
+  function run(url) { var s = document.createElement('script'); s.src = url; document.body.appendChild(s); }
+  if (!window.fetch || !window.ReadableStream || !window.Blob || !window.URL) return run(src);
+  fetch(src).then(function (r) {
+    if (!r.ok || !r.body) throw new Error('http ' + r.status);
+    var reader = r.body.getReader(), parts = [], got = 0;
+    return (function pump() {
+      return reader.read().then(function (x) {
+        if (x.done) return new Blob(parts, { type: 'text/javascript' });
+        parts.push(x.value); got += x.value.length;
+        el.textContent = base + ' ' + Math.min(99, Math.floor(got * 100 / SIZE)) + '%';
+        return pump();
+      });
+    })();
+  }).then(function (blob) { el.textContent = base; run(URL.createObjectURL(blob)); }, function () { el.textContent = base; run(src); });
+})();
+</script>`;
+  return page(css, '').replace('<script></script>', () => loader);
 }

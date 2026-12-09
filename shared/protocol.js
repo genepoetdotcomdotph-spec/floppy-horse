@@ -31,7 +31,10 @@ export const MAX_PLAYERS = 6;
 export const QUICK_WAIT_MS = 15000;
 export const COUNTDOWN_MS = 3000;
 export const AFTER_WINNER_MS = 60000;
-export const GETUP_MS = 1200;
+// How long a fixed horse blocks typing. 0 = you can type again the moment the last typo is gone.
+export const GETUP_MS = 0;
+// How long the horse's hop back onto its feet takes on screen (typing is not blocked meanwhile).
+export const RISE_ANIM_MS = 200;
 export const POSE_MS = 66;
 export const EMPTY_ROOM_MS = 600000;
 export const EMPTY_LOBBY_MS = 60000;   // a room that never raced, once empty

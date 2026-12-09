@@ -1,3 +1,4 @@
+import { GAS } from '../platform.js';
 // After the race.
 import { h, pct, placeText, medal, DIFF_LABEL } from './dom.js';
 import { HORSE_COLORS } from '../render/scene.js';
@@ -23,7 +24,7 @@ export function resultsScreen({ rows, meId, difficulty, pb, online, note, againL
       h('div.stat', {}, h('b', {}, String(mine.flops)), h('span', {}, mine.flops === 1 ? 'flop' : 'flops'))) : null,
     pb?.isNew ? h('div.new-pb', {}, '🎉 New personal best!') : pb?.best ? h('div.pb-line', {}, `Your best on ${DIFF_LABEL[difficulty]}: ${Math.round(pb.best.wpm)} WPM`) : null,
     table,
-    h('p.small', {}, note ?? (online ? 'Online races count on the leaderboard.' : 'Practice never counts on the leaderboard.')),
+    h('p.small', {}, note ?? (online ? 'Online races count on the leaderboard.' : (GAS ? 'Type a nickname on the menu to get on the leaderboard.' : 'Practice never counts on the leaderboard.'))),
     h('div.row', {},
       h('button.btn.btn-ghost', { type: 'button', onclick: onMenu }, 'Back to menu'),
       canAgain ? h('button.btn.btn-go', { type: 'button', onclick: onAgain }, againLabel) : h('div.wait', {}, againLabel))));

@@ -3,14 +3,14 @@
 // with the same rules and is the referee. If the two ever disagree, the server wins.
 import { createTyping } from '../shared/typing.js';
 import { wpm, accuracy } from '../shared/stats.js';
-import { MSG, GETUP_MS, POSE_MS } from '../shared/protocol.js';
+import { MSG, GETUP_MS, POSE_MS, RISE_ANIM_MS } from '../shared/protocol.js';
 import { createRemoteHorse } from './render/remote-horse.js';
 
 const r3 = (v) => Math.round(v * 1000) / 1000;
 const r4 = (v) => Math.round(v * 10000) / 10000;
 
 // Moves a physics horse to match a typing state change.
-function drive(horse, text, ty, result, riseMs = GETUP_MS) {
+function drive(horse, text, ty, result, riseMs = Math.max(GETUP_MS, RISE_ANIM_MS)) {
   if (!horse) return;
   const lead = (ty.correct / text.length) * 100;
   if (result === 'correct' || result === 'finished') { horse.setLead(lead); horse.step(); }

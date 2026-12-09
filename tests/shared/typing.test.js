@@ -17,8 +17,8 @@ test('a wrong letter flops; more letters only add red letters', () => {
   expect(ty.flops).toBe(1);
 });
 
-test('each red letter needs a Backspace; the last one starts a 1200 ms get-up', () => {
-  const ty = createTyping('abcd');
+test('each red letter needs a Backspace; with a get-up delay the last one starts it', () => {
+  const ty = createTyping('abcd', { getUpMs: 1200 });
   ty.key('x', 0); ty.key('y', 5);
   expect(ty.key('Backspace', 10)).toBe('wrong');
   expect(ty.key('Backspace', 20)).toBe('fixed');
@@ -63,7 +63,7 @@ test('multi-character keys other than Backspace are ignored', () => {
 });
 
 test('update moves rising to ok once the time has passed', () => {
-  const ty = createTyping('ab');
+  const ty = createTyping('ab', { getUpMs: 1200 });
   ty.key('x', 0); ty.key('Backspace', 100);
   ty.update(1299); expect(ty.phase).toBe('rising');
   ty.update(1300); expect(ty.phase).toBe('ok');
@@ -73,4 +73,15 @@ test('custom get-up time', () => {
   const ty = createTyping('ab', { getUpMs: 500 });
   ty.key('x', 0); ty.key('Backspace', 0);
   expect(ty.riseUntil).toBe(500);
+});
+
+test('by default the horse is up at once: the next key counts straight after the last Backspace', () => {
+  const ty = createTyping('abc');
+  ty.key('a', 0); ty.key('x', 10); ty.key('y', 20);
+  expect(ty.phase).toBe('flopped');
+  expect(ty.key('Backspace', 30)).toBe('wrong');
+  expect(ty.key('Backspace', 40)).toBe('fixed');
+  expect(ty.phase).toBe('ok');
+  expect(ty.key('b', 41)).toBe('correct');
+  expect(ty.correct).toBe(2);
 });

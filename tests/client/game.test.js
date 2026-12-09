@@ -1,6 +1,6 @@
 import { createGame } from '../../client/game.js';
 import { createBot } from '../../shared/bots.js';
-import { MSG, GETUP_MS, POSE_MS } from '../../shared/protocol.js';
+import { MSG, GETUP_MS, POSE_MS, RISE_ANIM_MS } from '../../shared/protocol.js';
 import { mulberry32 } from '../helpers/gait.js';
 
 const TEXT = 'the quick brown fox';
@@ -41,7 +41,7 @@ test('correct letters lead the horse forward one step each', () => {
   expect(s.events).toEqual(['key', 'key', 'key']);
 });
 
-test('game: a typo flops the own horse and fixing it rises it after 1200 ms', () => {
+test('game: a typo flops the own horse and fixing it stands it up at once', () => {
   const s = setup();
   typeStr(s, 'th');
   typeStr(s, 'xy');                       // typo, then another red letter
@@ -50,12 +50,9 @@ test('game: a typo flops the own horse and fixing it rises it after 1200 ms', ()
   s.clock.t += 100; s.game.onKey('Backspace');
   expect(s.horse.calls.some(c => c[0] === 'rise')).toBe(false);
   s.clock.t += 100; s.game.onKey('Backspace');
-  expect(s.horse.calls.at(-1)).toEqual(['rise', GETUP_MS]);
+  expect(s.horse.calls.at(-1)).toEqual(['rise', Math.max(GETUP_MS, RISE_ANIM_MS)]);
   expect(s.events).toEqual(['key', 'key', 'typo', 'wrong', 'back', 'fixed']);
-  typeStr(s, 'e', 500);                   // still getting up: ignored
-  expect(s.game.typing.correct).toBe(2);
-  s.clock.t += GETUP_MS;
-  s.game.onKey('e');
+  typeStr(s, 'e', 10);                    // straight away: counts
   expect(s.game.typing.correct).toBe(3);
 });
 
@@ -99,7 +96,7 @@ test('game: server progress that disagrees resets local typing to the server sta
   expect(s.game.typing.wrong).toHaveLength(1);
   expect(s.horse.calls).toContainEqual(['flop']);
   s.clock.t += 100; s.game.onKey('Backspace');
-  expect(s.horse.calls.at(-1)).toEqual(['rise', GETUP_MS]);
+  expect(s.horse.calls.at(-1)).toEqual(['rise', Math.max(GETUP_MS, RISE_ANIM_MS)]);
 });
 
 test('game: a network stall and a pause never roll your own typing back', () => {
@@ -124,11 +121,11 @@ test('game: when the server disagrees about an early key, the keys typed since a
   // the server ignored key 1 (say it arrived as junk): it has 0 correct after key 1
   s.game.onServerProgress({ id: 'me', correct: 0, wrongCount: 0, phase: 'ok', riseIn: 0, flops: 0, n: 1 });
   expect(s.game.resyncs).toBe(1);
-  // replaying 'h', Backspace, 'e', ' ', 'q' on 0 correct: 'h' is a typo, Backspace fixes it,
-  // and the rest land during the get-up, so are ignored
+  // replaying 'h', Backspace, 'e', ' ', 'q' on 0 correct: 'h' is a typo, Backspace fixes it at once,
+  // then 'e' is another typo (the text starts with 't') and ' ', 'q' pile up as red letters
   expect(s.game.typing.correct).toBe(0);
-  expect(s.game.typing.flops).toBe(1);
-  expect(s.game.typing.phase).toBe('rising');
+  expect(s.game.typing.flops).toBe(2);
+  expect(s.game.typing.phase).toBe('flopped');
 });
 
 test('game: answers for keys ignored locally match and cause no resync', () => {

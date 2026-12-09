@@ -10,7 +10,7 @@ const result = (over = {}) => ({ name: 'Neigh Sayer', difficulty: 'easy', wpm: 6
 
 test('by default the web page is fetched from the GitHub site', () => {
   const asked = [];
-  const { gas } = loadGas({ fetch: (url) => { asked.push(url); return { code: 200, body: '<!DOCTYPE html><title>Floppy Horse Typing Race</title>game' }; } });
+  const { gas } = loadGas({ fetch: (url) => { asked.push(url); return { code: 200, body: '<!DOCTYPE html><title>Floppy Horse Typing Race</title><canvas id="game"></canvas>game' }; } });
   const out = gas.doGet();
   expect(asked).toEqual(['https://genepoetdotcomdotph-spec.github.io/floppy-horse/practice.html']);
   expect(out.html).toContain('game');
@@ -18,16 +18,23 @@ test('by default the web page is fetched from the GitHub site', () => {
   expect(out.meta.viewport).toContain('width=device-width');
 });
 
-test('if the GitHub site cannot be reached, the page says so instead of breaking', () => {
+test('if the GitHub site is down, the raw GitHub copy is used', () => {
+  const asked = [];
+  const { gas } = loadGas({ fetch: (url) => { asked.push(url); return url.includes('raw.githubusercontent') ? { code: 200, body: '<canvas id="game"></canvas>raw copy' } : { code: 503, body: '' }; } });
+  expect(gas.doGet().html).toContain('raw copy');
+  expect(asked).toHaveLength(2);
+});
+
+test('if the game cannot be reached anywhere, the page says so instead of breaking', () => {
   const { gas } = loadGas({ fetch: () => ({ code: 404, body: '' }) });
   const out = gas.doGet();
   expect(out.html).toContain('could not be loaded');
   expect(out.html).toContain('HTTP 404');
 });
 
-test('with GAME_URL empty, the web page is the built-in game with every piece pulled in, and can be embedded', () => {
+test('with GAME_URLS empty, the web page is the built-in game with every piece pulled in, and can be embedded', () => {
   const { gas } = loadGas();
-  gas.GAME_URL = '';
+  gas.GAME_URLS = [];
   const out = gas.doGet();
   expect(out.title).toBe('Floppy Horse Typing Race');
   expect(out.meta.viewport).toContain('width=device-width');
@@ -86,22 +93,38 @@ let saved = null;
 beforeAll(() => { saved = existsSync('GAS_URL.txt') ? readFileSync('GAS_URL.txt', 'utf8') : null; });
 afterAll(() => { if (saved !== null) writeFileSync('GAS_URL.txt', saved); build(); });
 
-test('with an Apps Script link in GAS_URL.txt, the GitHub Pages page is a window onto that game', () => {
+test('with an Apps Script link in GAS_URL.txt, the GitHub page is a small loader for game.js that sends leaderboard calls there', () => {
   writeFileSync('GAS_URL.txt', `# the link\n\n${EXEC}\n`);
   build();
   const html = readFileSync('dist-gas/index.html', 'utf8');
-  expect(html).toContain(`<iframe id="game" src="${EXEC}"`);
+  expect(html).toContain(`window.FH_API = "${EXEC}";`);
+  expect(html).toMatch(/game\.js\?v=[0-9a-f]{10}/);
+  expect(html).not.toContain('<iframe');
   expect(html).toContain('<title>Floppy Horse Typing Race</title>');
-  expect(html.length).toBeLessThan(5000);
+  expect(html.length).toBeLessThan(40000);
+  expect(readFileSync('dist-gas/game.js', 'utf8').length).toBeGreaterThan(1_000_000);
   expect(readFileSync('dist-gas/practice.html', 'utf8').length).toBeGreaterThan(1_000_000);
 });
 
-test('with no link, or a link that is not an Apps Script web app, the page is the practice game itself', () => {
+test('with no link, or a link that is not an Apps Script web app, the loader has no leaderboard address', () => {
   for (const content of ['# nothing yet\n', 'https://evil.example.com/exec\n', 'https://script.google.com/home\n']) {
     writeFileSync('GAS_URL.txt', content);
     build();
     const html = readFileSync('dist-gas/index.html', 'utf8');
-    expect(html).not.toContain('<iframe');
-    expect(html).toBe(readFileSync('dist-gas/practice.html', 'utf8'));
+    expect(html).toContain('window.FH_API = "";');
+    expect(html).not.toContain('evil.example.com');
   }
+});
+
+test('the JSON API answers leaderboard calls from the GitHub page and refuses anything else', () => {
+  const { gas } = loadGas();
+  const post = (body) => JSON.parse(gas.doPost({ postData: { contents: body } }).getContent());
+  expect(post(JSON.stringify({ fn: 'submitScore', args: [result({ wpm: 55 })] }))).toEqual({ ok: true, result: { ok: true } });
+  expect(post(JSON.stringify({ fn: 'getLeaderboard', args: ['easy', 'all'] })).result.map(r => [r.name, r.wpm])).toEqual([['Neigh Sayer', 55]]);
+  expect(post(JSON.stringify({ fn: 'sheet_', args: [] }))).toMatchObject({ ok: false });
+  expect(post(JSON.stringify({ fn: 'constructor', args: [] }))).toMatchObject({ ok: false });
+  expect(post('not json')).toMatchObject({ ok: false });
+  const get = JSON.parse(gas.doGet({ parameter: { fn: 'getLeaderboard', args: '["easy","all"]' } }).getContent());
+  expect(get.ok).toBe(true);
+  expect(gas.doGet({ parameter: { fn: 'getLeaderboard', args: '["easy","all"]' } }).mime).toBe('JSON');
 });
