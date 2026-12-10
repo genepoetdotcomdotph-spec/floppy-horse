@@ -57,6 +57,13 @@ it directly. PeerJS's free public service only helps the browsers find each othe
   "Can't reach that race".
 - Friend races are just for fun. Finished Practice races go on the leaderboard.
 
+## The Stable (dress up your horse)
+
+Click **The Stable** on the menu. Pick a **horse, pegasus, unicorn or alicorn** (wings and a horn),
+a coat and mane colour (rainbow included), a saddle colour, a hat (cowboy, crown, party, top hat,
+racing cap) and an accessory (tail bow, bandana, sunglasses, flower, neck bell). Your horse behind
+the card changes as you click; **Save** keeps the look on this device, and friends see it in a race.
+
 ## Good to know
 
 - The practice-only game is always at `…/floppy-horse/practice.html`.
