@@ -473,7 +473,9 @@ export function createScene(canvas, { lanes = 1 } = {}) {
     resize(w, h) { size = [w, h]; renderer.setSize(w, h, false); },
     // 2 = full, 1 = no soft shadows and fewer pixels, 0 = no shadows, half pixels
     setQuality(level) {
-      renderer.setPixelRatio(level >= 2 ? Math.min(window.devicePixelRatio, 2) : level === 1 ? 1 : 0.6);
+      // never draw smaller than the screen and stretch it back up: that looks like motion blur.
+      // slow machines lose the extra-sharp "retina" doubling and the shadows instead.
+      renderer.setPixelRatio(level >= 2 ? Math.min(window.devicePixelRatio, 2) : level === 1 ? Math.min(window.devicePixelRatio, 1.5) : 1);
       renderer.shadowMap.enabled = level >= 1;
       sun.castShadow = level >= 1;
       if (level === 1) { sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; }
