@@ -89,7 +89,7 @@ async function boot() {
     const rel = template.map(p => ({ ...p, position: [p.position[0], p.position[1], p.position[2] - ownZ] }));
     scene.setLanes(lanes);
     scene.setHorses([
-      ...locals.map((l, i) => ({ key: l.id, color: l.color, name: l.name, me: l.me, style: l.style, parts: () => S.race === race ? race.horses[i].parts : null })),
+      ...locals.map((l, i) => ({ key: l.id, color: l.color, name: l.name, me: l.me, style: l.style, parts: () => S.race === race ? race.horses[i].partsAt(blend) : null })),
       ...remotes.map(r => ({ key: r.id, color: r.color, name: r.name, style: r.style, offsetZ: laneZ(r.lane, lanes),
         parts: () => S.game?.remote.get(r.id)?.sample(performance.now()) ?? rel })),
     ], template);
@@ -424,6 +424,7 @@ async function boot() {
 
   // ---------- the frame loop ----------
   let acc = 0, last = performance.now(), pan = 0, finishSeen = false, slow = 0, quality = 2;
+  let blend = 1;   // how far this frame sits between the last two physics ticks (0..1)
   const plan = (seconds) => {
     acc += Math.max(0, seconds);
     const n = Math.min(MAX_STEPS_PER_FRAME, Math.floor(acc / DT + 1e-6));
@@ -465,6 +466,7 @@ async function boot() {
     // a struggling computer gets simpler graphics
     slow = slow * 0.97 + (dt > 0.045 && dt < 1 ? 1 : 0) * 0.03;
     if (slow > 0.6 && quality > 0) { quality--; scene.setQuality(quality); slow = 0; }
+    blend = race ? Math.min(1, acc / DT) : 1;
     scene.sync(visDt);
     cam.setLookY(S.mode ? -0.9 : S.screen === 'stable' ? 0.9 : 1.0);
     if (S.mode && S.race) cam.update([S.race.horses[0]], visDt);

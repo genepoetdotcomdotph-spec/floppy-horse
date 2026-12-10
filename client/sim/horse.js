@@ -201,6 +201,27 @@ export function createHorse(RAPIER, world, { index, z, x = 0 }) {
     get lateral() { return torso.translation().z; },
     get heading() { const f = qrot(torso.rotation(), { x: 1, y: 0, z: 0 }); return Math.atan2(f.z, f.x); },
     get upDot() { return qrot(torso.rotation(), { x: 0, y: 1, z: 0 }).y; },
+    // Where every part was just before the last physics tick (see remember()), for smooth drawing.
+    prevParts: null,
+    remember() { horse.prevParts = horse.parts; },
+    // The parts blended between the previous tick (alpha 0) and now (alpha 1). Frames rarely land
+    // exactly on a physics tick, so drawing the in-between position keeps motion smooth on any screen.
+    partsAt(alpha) {
+      const cur = horse.parts, prev = horse.prevParts;
+      if (!prev || prev.length !== cur.length || !(alpha < 1)) return cur;
+      const a = Math.max(0, alpha), b = 1 - a;
+      return cur.map((c, i) => {
+        const p = prev[i];
+        if (p.name !== c.name) return c;
+        const [px, py, pz, pw] = p.quaternion; let [cx, cy, cz, cw] = c.quaternion;
+        if (px * cx + py * cy + pz * cz + pw * cw < 0) { cx = -cx; cy = -cy; cz = -cz; cw = -cw; }   // shortest way round
+        let qx = px * b + cx * a, qy = py * b + cy * a, qz = pz * b + cz * a, qw = pw * b + cw * a;
+        const n = Math.hypot(qx, qy, qz, qw) || 1; qx /= n; qy /= n; qz /= n; qw /= n;
+        return { name: c.name, size: c.size,
+          position: [p.position[0] * b + c.position[0] * a, p.position[1] * b + c.position[1] * a, p.position[2] * b + c.position[2] * a],
+          quaternion: [qx, qy, qz, qw] };
+      });
+    },
     get parts() {
       const t = torso.translation(), r = torso.rotation();
       const out = [{ name: 'torso', size: [tx * 2, ty * 2, tz * 2], position: [t.x, t.y, t.z], quaternion: [r.x, r.y, r.z, r.w] }];

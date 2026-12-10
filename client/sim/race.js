@@ -66,7 +66,7 @@ export async function createRace({ horseCount = 1, countdown = 0, laneOf = (i) =
       } else if (race.phase === 'running') {
         race.time += DT;
       }
-      for (const h of race.horses) h.update(DT);
+      for (const h of race.horses) { h.remember(); h.update(DT); }
       world.step();
       race.horses.forEach((h, i) => {
         // safety net: a horse flung out of the world goes back where it last was
