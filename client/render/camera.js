@@ -27,6 +27,17 @@ export function createCamera() {
       camera.lookAt(look.x, look.y, 0);
     },
     snap() { first = true; },
+    // the Stable: stand close to one horse (at x) and keep it on the left third of the screen
+    pose(x, z, dt) {
+      const k = first ? 1 : 1 - Math.exp(-dt * 4);
+      first = false;
+      // look a little to the right of the horse so the horse sits on the left third of the screen
+      const narrow = camera.aspect < 1;
+      look.x += (x - (narrow ? 0 : 2.4) - look.x) * k;
+      look.y = narrow ? -0.3 : 1.0;
+      camera.position.set(look.x - 0.5, narrow ? 2.4 : 2.6, z - (narrow ? 11 : 7.5));
+      camera.lookAt(look.x, look.y, z);
+    },
     // aim lower to lift the horses above the typing panel
     setLookY(y) { lookY = y; },
   };

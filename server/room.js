@@ -25,7 +25,7 @@ export function createRoom({ code, difficulty, kind, now = Date.now, rnd = Math.
     code, kind, difficulty, players,
     phase: 'lobby', hostId: null, goAt: null, text: null, firstFinishAt: null,
 
-    join(id, name) {
+    join(id, name, style = null) {
       if (players.has(id) && !players.get(id).left) return { ok: true };
       if (waiting.has(id)) return { ok: true, waiting: true };
       const racing = room.phase !== 'lobby';
@@ -33,13 +33,13 @@ export function createRoom({ code, difficulty, kind, now = Date.now, rnd = Math.
       if (seats() >= MAX_PLAYERS) return { ok: false, reason: 'full' };
       emptySince = null;
       if (racing) {
-        waiting.set(id, name);
+        waiting.set(id, { name, style });
         if (room.hostId === null) room.hostId = id;
         broadcastRoom();
         if (room.phase === 'finished' && lastResults) send(id, lastResults);
         return { ok: true, waiting: true };
       }
-      addRacer(id, name, false);
+      addRacer(id, name, false, style);
       if (room.hostId === null) room.hostId = id;
       broadcastRoom();
       return { ok: true };
@@ -58,7 +58,7 @@ export function createRoom({ code, difficulty, kind, now = Date.now, rnd = Math.
       // the racers all left after the finish: whoever was waiting gets a fresh lobby to start from
       if (room.phase === 'finished' && people().length === 0 && waiting.size > 0) {
         players.clear();
-        for (const [wid, name] of waiting) addRacer(wid, name, false);
+        for (const [wid, w] of waiting) addRacer(wid, w.name, false, w.style);
         waiting.clear();
         room.phase = 'lobby';
         room.hostId = nextHost();
@@ -80,7 +80,7 @@ export function createRoom({ code, difficulty, kind, now = Date.now, rnd = Math.
       if (by !== room.hostId) return refuse(by);
       if (room.phase !== 'finished') return;
       for (const [id, p] of players) if (p.left) players.delete(id);
-      for (const [id, name] of waiting) if (players.size < MAX_PLAYERS) addRacer(id, name, false);
+      for (const [id, w] of waiting) if (players.size < MAX_PLAYERS) addRacer(id, w.name, false, w.style);
       waiting.clear();
       begin();
     },
@@ -152,11 +152,11 @@ export function createRoom({ code, difficulty, kind, now = Date.now, rnd = Math.
   function nextHost() { return people()[0]?.id ?? waiting.keys().next().value ?? null; }
   function refuse(id) { if (id) send(id, { type: MSG.ERROR, reason: 'not-host' }); }
 
-  function addRacer(id, name, bot) {
+  function addRacer(id, name, bot, style = null) {
     const taken = new Set([...players.values()].map(p => p.lane));
     let lane = 0;
     while (taken.has(lane)) lane++;
-    players.set(id, { id, name, lane, bot, left: false, typing: null, brain: null, lastKeyT: 0, finishAt: null, finishHeardAt: null, lastPoseAt: null });
+    players.set(id, { id, name, style, lane, bot, left: false, typing: null, brain: null, lastKeyT: 0, finishAt: null, finishHeardAt: null, lastPoseAt: null });
   }
 
   function begin() {
@@ -241,7 +241,7 @@ export function createRoom({ code, difficulty, kind, now = Date.now, rnd = Math.
   }
 
   function broadcastRoom() {
-    const list = [...players.values()].map(p => ({ id: p.id, name: p.name, lane: p.lane, bot: p.bot, left: p.left }));
+    const list = [...players.values()].map(p => ({ id: p.id, name: p.name, style: p.style, lane: p.lane, bot: p.bot, left: p.left }));
     for (const to of audience()) {
       send(to, { type: MSG.ROOM, code, kind, difficulty, phase: room.phase, hostId: room.hostId, you: to, waiting: waiting.has(to), players: list });
     }

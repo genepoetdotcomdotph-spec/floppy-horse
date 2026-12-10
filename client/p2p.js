@@ -9,6 +9,7 @@
 import { Peer } from 'peerjs';
 import { createRoom } from '../server/room.js';
 import { checkNickname } from '../shared/names.js';
+import { checkStyle } from '../shared/style.js';
 import { MSG, DIFFICULTIES, CODE_ALPHABET } from '../shared/protocol.js';
 import { GAS } from './platform.js';
 
@@ -38,6 +39,7 @@ export const codeFromHash = (hash = location.hash) => hash.match(/^#race-([A-Za-
 export function createHost(code, { now = Date.now, rnd = Math.random, peer: usePeer = true, PeerImpl = Peer } = {}) {
   const conns = new Map();   // player id -> { deliver(string), close(), heardAt }
   const names = new Map();   // player id -> nickname once said hello
+  const styles = new Map();  // player id -> horse look
   let room = null, ids = 0, destroyed = false;
 
   const send = (id, msg) => conns.get(id)?.deliver(JSON.stringify(msg));
@@ -62,6 +64,7 @@ export function createHost(code, { now = Date.now, rnd = Math.random, peer: useP
       const check = checkNickname(msg.name);
       if (!check.ok) return error(id, 'bad-name');
       names.set(id, check.name);
+      styles.set(id, checkStyle(msg.style));
       return send(id, { type: MSG.WELCOME, id, name: check.name });
     }
     const name = names.get(id);
@@ -84,7 +87,7 @@ export function createHost(code, { now = Date.now, rnd = Math.random, peer: useP
     }
   }
   function enter(id, name) {
-    const r = room.join(id, name);
+    const r = room.join(id, name, styles.get(id) ?? null);
     if (!r.ok) error(id, r.reason);
   }
   function drop(id) {
@@ -92,6 +95,7 @@ export function createHost(code, { now = Date.now, rnd = Math.random, peer: useP
     if (!c) return;
     conns.delete(id);
     names.delete(id);
+    styles.delete(id);
     room?.leave(id);
     try { c.close(); } catch { /* already closed */ }
   }

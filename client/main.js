@@ -14,6 +14,7 @@ import { lobbyScreen } from './ui/lobby.js';
 import { resultsScreen } from './ui/results.js';
 import { leaderboardScreen } from './ui/leaderboard.js';
 import { h, saveBest, setNick, getNick } from './ui/dom.js';
+import { stableScreen, getStyle, setStyle, randomStyle } from './ui/stable.js';
 import { pickText } from '../shared/texts.js';
 import { createBot, BOT_NAMES } from '../shared/bots.js';
 import { checkNickname } from '../shared/names.js';
@@ -88,8 +89,8 @@ async function boot() {
     const rel = template.map(p => ({ ...p, position: [p.position[0], p.position[1], p.position[2] - ownZ] }));
     scene.setLanes(lanes);
     scene.setHorses([
-      ...locals.map((l, i) => ({ key: l.id, color: l.color, name: l.name, me: l.me, parts: () => S.race === race ? race.horses[i].parts : null })),
-      ...remotes.map(r => ({ key: r.id, color: r.color, name: r.name, offsetZ: laneZ(r.lane, lanes),
+      ...locals.map((l, i) => ({ key: l.id, color: l.color, name: l.name, me: l.me, style: l.style, parts: () => S.race === race ? race.horses[i].parts : null })),
+      ...remotes.map(r => ({ key: r.id, color: r.color, name: r.name, style: r.style, offsetZ: laneZ(r.lane, lanes),
         parts: () => S.game?.remote.get(r.id)?.sample(performance.now()) ?? rel })),
     ], template);
     cam.snap();
@@ -109,10 +110,11 @@ async function boot() {
     return [me, ...others].map((p, i) => ({ ...p, color: p.lane, display: i, me: p.id === meId }));
   }
 
-  async function menuBackdrop() {
+  const idleStyles = [null, ...Array.from({ length: 3 }, () => randomStyle())];
+  async function menuBackdrop(style = getStyle()) {
     S.mode = null; S.game = null; S.phase = null;
     hud.show(false); panel.hide();
-    await useRace({ lanes: 4, locals: [0, 1, 2, 3].map(i => ({ id: `idle${i}`, name: '', color: i, lane: i })) });
+    await useRace({ lanes: 4, locals: [0, 1, 2, 3].map(i => ({ id: `idle${i}`, name: '', color: i, lane: i, style: i === 0 ? style : idleStyles[i] })) });
   }
 
   // ---------- a race (solo or online) ----------
@@ -121,8 +123,8 @@ async function boot() {
     const order = layout(players, meId);
     const locals = order.filter(p => p.me || p.bot);
     const remotes = order.filter(p => !p.me && !p.bot);
-    const { race, ownZ } = await useRace({ lanes, locals: locals.map(p => ({ id: p.id, name: p.name, color: p.color, lane: p.display, me: p.me })),
-      remotes: remotes.map(p => ({ id: p.id, name: p.name, color: p.color, lane: p.display })) });
+    const { race, ownZ } = await useRace({ lanes, locals: locals.map(p => ({ id: p.id, name: p.name, color: p.color, lane: p.display, me: p.me, style: p.me ? getStyle() : p.style })),
+      remotes: remotes.map(p => ({ id: p.id, name: p.name, color: p.color, lane: p.display, style: p.style })) });
     Object.assign(S, { mode, difficulty, phase: 'countdown', game: null, text: null, resultsShown: false, lastCount: null });
     S.round = { race, ownZ, order, locals, players, meId };
     hud.setRacers(order.map(p => ({ id: p.id, name: p.name, lane: p.lane, me: p.me })));
@@ -162,7 +164,7 @@ async function boot() {
       ...Array.from({ length: opts.bots }, (_, i) => ({ id: `bot${i}`, name: '', lane: i + 1, bot: true }))];
     const text = pickText(opts.difficulty);
     const names = [...BOT_NAMES].sort(() => Math.random() - 0.5);
-    const brains = players.filter(p => p.bot).map((p, i) => { const brain = createBot(text, { startAt: 0, name: names[i] }); p.name = brain.name; return { id: p.id, lane: p.lane, brain }; });
+    const brains = players.filter(p => p.bot).map((p, i) => { const brain = createBot(text, { startAt: 0, name: names[i] }); p.name = brain.name; p.style = randomStyle(); return { id: p.id, lane: p.lane, brain }; });
     await setupRound({ players, meId, difficulty: opts.difficulty, mode: 'solo' });
     S.goAt = performance.now() + COUNTDOWN_MS;
     S.soloPending = { text, brains };
@@ -264,7 +266,7 @@ async function boot() {
       else if (m.reason === 'racing') message('racing', { emoji: '⏳' });
       else if (m.reason === 'busy') message('busy', { emoji: '🐎', title: 'The stables are busy', text: 'Too many races are starting right now — try again in a moment.' });
     });
-    net.send({ type: MSG.HELLO, name });
+    net.send({ type: MSG.HELLO, name, style: getStyle() });
     S.welcomed.then(() => setNick(name), () => {});
     return S.welcomed;
   }
@@ -370,6 +372,15 @@ async function boot() {
         onQuick: (name) => online(name, () => { S.quickSince = performance.now(); S.net.send({ type: MSG.QUICK }); }),
         onFriends: (name) => { setNick(name); show('friends', friendsScreen({ onBack: () => route(), onCreate: (d) => (P2P ? hostRace(name, d) : online(name, () => S.net.send({ type: MSG.CREATE, difficulty: d }))) })); },
         onPractice: (name) => { if (name !== 'You') setNick(name); go('/practice'); route(); },
+        onStable: () => {
+          // the horse nearest the camera is the preview; changes show as you click
+          let live = getStyle();
+          const open = () => show('stable', stableScreen({ style: live,
+            onChange: (st) => { live = st; menuBackdrop(st); },
+            onBack: () => { menuBackdrop(); route(); },
+            onSave: (st) => { setStyle(st); route(); } }));
+          open();
+        },
         onBoard: () => show('leaderboard', leaderboardScreen({ onBack: () => route(), fetchBoard,
           note: GAS ? 'Top 20 finished practice races. "Today" is by UTC time.' : undefined })),
       }));
@@ -455,8 +466,9 @@ async function boot() {
     slow = slow * 0.97 + (dt > 0.045 && dt < 1 ? 1 : 0) * 0.03;
     if (slow > 0.6 && quality > 0) { quality--; scene.setQuality(quality); slow = 0; }
     scene.sync(visDt);
-    cam.setLookY(S.mode ? -0.9 : 1.0);
+    cam.setLookY(S.mode ? -0.9 : S.screen === 'stable' ? 0.9 : 1.0);
     if (S.mode && S.race) cam.update([S.race.horses[0]], visDt);
+    else if (S.screen === 'stable' && S.race) { const t = S.race.horses[0].parts.find(p => p.name === 'torso'); cam.pose(t.position[0], t.position[2], visDt); }   // the Stable: your horse, left of the card
     else { pan += visDt * 2.2; cam.update([{ distance: 45 + Math.sin(pan / 25) * 50 }], visDt); }
     scene.render(cam.camera);
     requestAnimationFrame(frame);

@@ -157,12 +157,35 @@ function buildTrack(root, laneCount) {
 }
 
 // Visual dressing for each simulated part: a box plus a few decorations.
-function buildHorse(scene, index, parts) {
-  const coat = new THREE.MeshStandardMaterial({ color: HORSE_COLORS[index % HORSE_COLORS.length], roughness: 0.65 });
+function hex(c) { return typeof c === 'string' && c !== 'rainbow' ? c : null; }
+
+function rainbowTexture() {
+  return canvasTexture(16, 128, (c, w, h) => {
+    const g = c.createLinearGradient(0, 0, 0, h);
+    ['#e63946', '#f4a261', '#ffd166', '#06d6a0', '#118ab2', '#8b5cf6'].forEach((col, i, a) => g.addColorStop(i / (a.length - 1), col));
+    c.fillStyle = g; c.fillRect(0, 0, w, h);
+  });
+}
+
+// index = lane number (its colours are the fallback); style = the player's look from the Stable
+function buildHorse(scene, index, parts, style = {}) {
+  const coatColor = hex(style.coat) ?? HORSE_COLORS[index % HORSE_COLORS.length];
+  const saddleColor = hex(style.saddle) ?? SADDLE_COLORS[index % SADDLE_COLORS.length];
+  const coat = new THREE.MeshStandardMaterial({ color: coatColor, roughness: 0.65 });
   const dark = new THREE.MeshStandardMaterial({ color: '#2b1d14', roughness: 0.8 });
   const white = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.3 });
-  const saddleMat = new THREE.MeshStandardMaterial({ color: SADDLE_COLORS[index % SADDLE_COLORS.length], roughness: 0.5 });
+  const saddleMat = new THREE.MeshStandardMaterial({ color: saddleColor, roughness: 0.5 });
+  const maneMat = style.mane === 'rainbow'
+    ? new THREE.MeshStandardMaterial({ map: rainbowTexture(), roughness: 0.7 })
+    : new THREE.MeshStandardMaterial({ color: hex(style.mane) ?? '#2b1d14', roughness: 0.8 });
+  const gold = new THREE.MeshStandardMaterial({ color: '#ffd166', roughness: 0.25, metalness: 0.6, emissive: '#8a5a00', emissiveIntensity: 0.25 });
+  const feather = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, side: THREE.DoubleSide });
+  const kind = style.kind ?? 'horse';
+  const winged = kind === 'pegasus' || kind === 'alicorn';
+  const horned = kind === 'unicorn' || kind === 'alicorn';
+  const materials = [coat, dark, white, saddleMat, maneMat, gold, feather];
   const meshes = {};
+  const wings = [];
   for (const p of parts) {
     const g = new THREE.Group();
     const r = Math.min(p.size[0], p.size[1], p.size[2]) * 0.3;
@@ -173,11 +196,12 @@ function buildHorse(scene, index, parts) {
     if (p.name === 'torso') {
       // saddle cloth with the player number
       const numTex = canvasTexture(128, 128, (c, w, h) => {
-        c.fillStyle = SADDLE_COLORS[index % SADDLE_COLORS.length]; c.fillRect(0, 0, w, h);
-        c.fillStyle = '#111'; c.font = 'bold 96px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillStyle = saddleColor; c.fillRect(0, 0, w, h);
+        c.fillStyle = saddleColor === '#111111' ? '#fff' : '#111'; c.font = 'bold 96px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
         c.fillText(String(index + 1), w / 2, h / 2 + 6);
       });
       const numMat = new THREE.MeshStandardMaterial({ map: numTex });
+      materials.push(numMat);
       const cloth = new THREE.Mesh(new THREE.BoxGeometry(sx * 0.42, 0.06, sz * 1.18), [saddleMat, saddleMat, saddleMat, saddleMat, numMat, numMat]);
       cloth.position.y = sy / 2 + 0.01; cloth.castShadow = true;
       const side = (s) => { const pl = new THREE.Mesh(new THREE.PlaneGeometry(sx * 0.42, sy * 0.8), numMat); pl.position.set(0, sy * 0.1, s * (sz / 2 + 0.035)); pl.rotation.y = s > 0 ? 0 : Math.PI; return pl; };
@@ -185,12 +209,45 @@ function buildHorse(scene, index, parts) {
       flap.position.y = sy * 0.1;
       g.add(cloth, flap, side(1), side(-1));
       // tail
-      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.12, 0.8, 6), dark);
+      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.12, 0.8, 6), maneMat);
       tail.position.set(-sx / 2 - 0.15, 0, 0); tail.rotation.z = -0.9; tail.castShadow = true;
       g.add(tail); g.userData.tail = tail;
+      if (style.extra === 'bow') {
+        const bow = new THREE.Group();
+        for (const sgn of [-1, 1]) { const loop = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), saddleMat); loop.scale.set(1, 0.6, 0.5); loop.position.z = sgn * 0.08; bow.add(loop); }
+        const knot = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), gold); bow.add(knot);
+        bow.position.set(0, 0.2, 0); tail.add(bow);
+      }
+      if (winged) {
+        // two feathered wings, hinged at the shoulders; flapped in sync()
+        for (const sgn of [-1, 1]) {
+          const hinge = new THREE.Group();
+          hinge.position.set(sx * 0.1, sy / 2 - 0.02, sgn * (sz / 2 - 0.05));
+          const shape = new THREE.Shape();
+          shape.moveTo(0, 0); shape.lineTo(0.35, 0.95); shape.lineTo(0.05, 1.25); shape.lineTo(-0.55, 1.05); shape.lineTo(-0.85, 0.55); shape.lineTo(-0.5, 0.05); shape.lineTo(0, 0);
+          const wing = new THREE.Mesh(new THREE.ShapeGeometry(shape), feather);
+          wing.castShadow = true;
+          wing.rotation.x = sgn * Math.PI / 2;                 // lie flat out to the side, tip up
+          const g2 = new THREE.Group(); g2.add(wing);
+          // feather lines
+          for (let i = 0; i < 4; i++) {
+            const line = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.5 + i * 0.15, 0.01), new THREE.MeshStandardMaterial({ color: '#e6e6e6' }));
+            line.position.set(-0.1 - i * 0.16, 0.5 + i * 0.1, 0.004 * sgn); line.rotation.z = 0.35; wing.add(line);
+          }
+          hinge.add(g2); g.add(hinge); wings.push({ hinge, sgn });
+        }
+      }
+      if (style.extra === 'bell') {
+        const bell = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), gold);
+        bell.position.set(sx / 2 - 0.05, -sy / 2 + 0.05, 0); g.add(bell);
+      }
     } else if (p.name === 'neck') {
-      const mane = new THREE.Mesh(new THREE.BoxGeometry(0.1, sy * 1.05, 0.08), dark);
+      const mane = new THREE.Mesh(new THREE.BoxGeometry(0.1, sy * 1.05, 0.08), maneMat);
       mane.position.set(-sx / 2 - 0.02, 0.02, 0); g.add(mane);
+      if (style.extra === 'bandana') {
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(Math.max(sx, sz) * 0.62, Math.max(sx, sz) * 0.7, 0.14, 12), saddleMat);
+        band.rotation.z = Math.PI / 2; band.position.set(sx * 0.3, 0, 0); g.add(band);
+      }
     } else if (p.name === 'head') {
       for (const s of [-1, 1]) {
         const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 8), white);
@@ -203,6 +260,48 @@ function buildHorse(scene, index, parts) {
       }
       const nose = new THREE.Mesh(new THREE.BoxGeometry(0.06, sy * 0.7, sz * 0.9), dark);
       nose.position.set(sx / 2 - 0.02, -0.02, 0); g.add(nose);
+      if (horned) {
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.42, 8), gold);
+        horn.position.set(-sx * 0.1, sy / 2 + 0.2, 0); horn.rotation.z = -0.35; horn.castShadow = true;
+        g.add(horn);
+      }
+      if (style.extra === 'sunglasses') {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.02, sz + 0.12), dark);
+        bar.position.set(sx * 0.12, sy * 0.2, 0); g.add(bar);
+        for (const s of [-1, 1]) { const lens = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.11, 0.03), dark); lens.position.set(sx * 0.12, sy * 0.17, s * (sz / 2 + 0.045)); g.add(lens); }
+      }
+      if (style.extra === 'flower') {
+        const fl = new THREE.Group();
+        for (let i = 0; i < 5; i++) { const petal = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), new THREE.MeshStandardMaterial({ color: '#ff8fab' })); const a = i / 5 * Math.PI * 2; petal.position.set(Math.cos(a) * 0.06, Math.sin(a) * 0.06, 0); fl.add(petal); }
+        const mid = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), gold); fl.add(mid);
+        fl.position.set(-sx * 0.3, sy / 2 + 0.08, sz / 2 - 0.02); fl.rotation.x = -0.6; g.add(fl);
+      }
+      const top = sy / 2 + (horned ? 0.02 : 0.02);
+      const hatX = horned ? -sx * 0.32 : -sx * 0.18;
+      if (style.hat === 'cowboy') {
+        const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.03, 16), dark);
+        const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.22, 12), dark);
+        brim.position.set(hatX, top + 0.01, 0); crown.position.set(hatX, top + 0.12, 0);
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.205, 0.04, 12), saddleMat); band.position.set(hatX, top + 0.05, 0);
+        g.add(brim, crown, band);
+      } else if (style.hat === 'crown') {
+        const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.12, 8, 1, true), gold); ring.position.set(hatX, top + 0.06, 0);
+        for (let i = 0; i < 6; i++) { const spike = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.1, 4), gold); const a = i / 6 * Math.PI * 2; spike.position.set(hatX + Math.cos(a) * 0.17, top + 0.16, Math.sin(a) * 0.17); g.add(spike); }
+        g.add(ring);
+      } else if (style.hat === 'party') {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.4, 12), saddleMat); cone.position.set(hatX, top + 0.2, 0);
+        const pom = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), gold); pom.position.set(hatX, top + 0.42, 0);
+        g.add(cone, pom);
+      } else if (style.hat === 'top') {
+        const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.03, 16), dark); brim.position.set(hatX, top + 0.01, 0);
+        const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.36, 16), dark); tube.position.set(hatX, top + 0.2, 0);
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.175, 0.05, 16), saddleMat); band.position.set(hatX, top + 0.06, 0);
+        g.add(brim, tube, band);
+      } else if (style.hat === 'cap') {
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), saddleMat); dome.position.set(hatX, top, 0);
+        const peak = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, 0.3), saddleMat); peak.position.set(hatX + 0.22, top + 0.02, 0);
+        g.add(dome, peak);
+      }
     } else if (p.name.endsWith('_lower')) {
       const hoof = new THREE.Mesh(new THREE.CylinderGeometry(sx * 0.75, sx * 0.85, 0.12, 10), dark);
       hoof.position.y = -sy / 2 + 0.06; hoof.castShadow = true;
@@ -213,7 +312,7 @@ function buildHorse(scene, index, parts) {
     scene.add(g);
     meshes[p.name] = g;
   }
-  return { meshes, materials: [coat, dark, white, saddleMat] };
+  return { meshes, materials, wings };
 }
 
 function roundedBox(w, h, d, r) {
@@ -248,7 +347,7 @@ function nameTag(text, color, me) {
   return sprite;
 }
 
-// horses: [{ key, color (lane number for colours), name, me, parts() -> parts | null, offsetZ }]
+// horses: [{ key, color (lane number for colours), name, me, style, parts() -> parts | null, offsetZ }]
 // template: one horse's parts list, for the part sizes.
 export function createScene(canvas, { lanes = 1 } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -299,7 +398,7 @@ export function createScene(canvas, { lanes = 1 } = {}) {
   function setHorses(list, template) {
     for (const h of horses) { for (const g of Object.values(h.meshes)) scene.remove(g); scene.remove(h.tag); }
     horses = list.map((src) => {
-      const vis = buildHorse(scene, src.color, template);
+      const vis = buildHorse(scene, src.color, template, src.style ?? {});
       vis.tag = nameTag(src.name ?? '', HORSE_COLORS[src.color % HORSE_COLORS.length], src.me);
       scene.add(vis.tag);
       return { ...vis, src, x: 0, shown: false };
@@ -343,6 +442,8 @@ export function createScene(canvas, { lanes = 1 } = {}) {
         vis.tag.position.set(t.x, Math.max(t.y, 0.6) + 1.45, t.z);
         const tail = vis.meshes.torso.userData.tail;
         if (tail) tail.rotation.x = Math.sin(clock * 6 + i) * 0.25;
+        // wings flap faster the faster the horse goes
+        for (const w of vis.wings) w.hinge.rotation.x = w.sgn * (0.35 + Math.sin(clock * 9 + i) * 0.55);
       });
       // crowd bounces, more when someone is close to the finish
       const { crowd, crowdBase } = track;

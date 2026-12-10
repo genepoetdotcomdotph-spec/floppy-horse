@@ -7,6 +7,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { createLobby } from './lobby.js';
 import { openLeaderboard } from './leaderboard.js';
 import { checkNickname } from '../shared/names.js';
+import { checkStyle } from '../shared/style.js';
 import { MSG, DIFFICULTIES } from '../shared/protocol.js';
 
 const MAX_MESSAGE = 8 * 1024;
@@ -94,7 +95,7 @@ export function createApp({ dbPath, staticDir = 'dist', now = Date.now, rnd = Ma
 
   wss.on('connection', (ws) => {
     const id = randomUUID().slice(0, 8);
-    let name = null;
+    let name = null, style = null;
     ws.alive = true;
     const msgBudget = bucket(MSG_BURST, MSG_PER_SEC), roomBudget = bucket(ROOM_BURST, ROOM_PER_SEC);
     ws.on('pong', () => { ws.alive = true; });
@@ -103,7 +104,7 @@ export function createApp({ dbPath, staticDir = 'dist', now = Date.now, rnd = Ma
     const room = () => lobby.get(where.get(id));
     const leaveRoom = () => { room()?.leave(id); where.delete(id); };
     const enter = (r) => {
-      const result = r.join(id, name);
+      const result = r.join(id, name, style);
       if (result.ok) where.set(id, r.code);
       else error(result.reason);
     };
@@ -123,6 +124,7 @@ export function createApp({ dbPath, staticDir = 'dist', now = Date.now, rnd = Ma
         const check = checkNickname(msg.name);
         if (!check.ok) return error('bad-name');
         name = check.name;
+        style = checkStyle(msg.style);
         return send(id, { type: MSG.WELCOME, id, name });
       }
       if (name === null) return error('bad-name');

@@ -159,3 +159,33 @@ td.date { opacity: .6; font-size: 14px; }
 .music-btn.off .music-ic { background: #8a99a3; }
 .music-btn.off { color: #5b6b74; }
 body[data-screen="phone"] .music-btn { display: none; }
+
+/* the Stable */
+.btn-stable { background: #e9d5ff; }
+.btn-stable:hover { background: #f1e4ff; }
+.stable-card { width: min(560px, 100%); max-height: calc(100vh - 40px); overflow: auto; }
+.screen.stable-screen { justify-items: end; padding-right: max(16px, 4vw); }
+@media (max-width: 980px) { .screen.stable-screen { justify-items: center; } }
+.stable-card h2 { margin: 0 0 4px; font-size: 30px; }
+.stable-group { margin: 12px 0 0; }
+.stable-label { font-size: 12px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; opacity: .7; margin-bottom: 6px; }
+.kind-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.kind { display: flex; flex-direction: column; align-items: center; gap: 2px; font: inherit; font-weight: 900; font-size: 14px; padding: 8px 4px; border: 3px solid var(--ink); border-radius: 14px; background: #fff; cursor: pointer; box-shadow: 0 4px 0 var(--ink); color: var(--ink); }
+.kind .ic { font-size: 26px; }
+.kind.on { background: var(--sun); }
+.kind:active, .chip:active, .swatch:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--ink); }
+.swatches, .chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.swatch { width: 38px; height: 38px; border-radius: 50%; border: 3px solid var(--ink); cursor: pointer; box-shadow: 0 3px 0 var(--ink); padding: 0; font: inherit; font-weight: 900; font-size: 10px; color: var(--ink); }
+.swatch.on { outline: 4px solid var(--sun); outline-offset: 2px; }
+.swatch.lane { background: repeating-linear-gradient(135deg, #b5651d 0 6px, #4a6fa5 6px 12px, #7a9a3a 12px 18px, #a34d8f 18px 24px); color: #fff; text-shadow: 0 1px 2px #000; }
+.swatch.rainbow { background: linear-gradient(#e63946, #f4a261, #ffd166, #06d6a0, #118ab2, #8b5cf6); }
+.chip { font: inherit; font-weight: 800; font-size: 14px; padding: 7px 12px; border: 3px solid var(--ink); border-radius: 999px; background: #fff; cursor: pointer; box-shadow: 0 3px 0 var(--ink); color: var(--ink); }
+.chip.on { background: var(--sun); }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.row.between { justify-content: space-between; margin-top: 18px; }
+@media (max-width: 520px) { .kind-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* phones: the card sits in the lower part so the horse stays visible above it */
+@media (max-width: 700px) {
+  .screen.stable-screen { align-items: end; padding: 0; }
+  .stable-card { max-height: 58vh; border-radius: 24px 24px 0 0; width: 100%; }
+}

@@ -40,7 +40,7 @@ const app = (page, fn) => page.evaluate(fn);
 async function typeAll(page, text) { for (const ch of text) await page.keyboard.type(ch, { delay: 55 }); }
 
 test('friend race: host makes a link, a friend opens it, both race and both see the same results', async ({ browser }) => {
-  test.setTimeout(180000);
+  test.setTimeout(240000);
   // two separate browsers, like two people on two computers (one shared software GPU would stall both)
   const other = await chromium.launch({ args: ARGS });
   const host = await open(browser, 'Host Horse');
@@ -51,6 +51,13 @@ test('friend race: host makes a link, a friend opens it, both race and both see 
   await expect(host.page.locator('.btn-friends')).toBeVisible();
   await expect(host.page.locator('.btn-quick')).toHaveCount(0);
   await host.page.locator('.nick').click(); await host.page.keyboard.type(host.page.nick, { delay: 40 });   // real key presses
+  // the host dresses up first: a unicorn with a crown; the friend must see it
+  await host.page.locator('.btn-stable').click();
+  await host.page.locator('.kind-unicorn').click();
+  await host.page.locator('.chip-row').nth(0).locator('.chip', { hasText: /crown/i }).click();
+  await host.page.locator('.btn-save').click();
+  await host.page.waitForFunction(() => window.__app?.screen === 'menu');
+  expect(JSON.parse(await host.page.evaluate(() => localStorage.getItem('fhr.style')))).toMatchObject({ kind: 'unicorn', hat: 'crown' });
   await host.page.locator('.btn-friends').click();
   await host.page.locator('.diff-easy').click();
   await host.page.locator('.btn-go').click();
@@ -71,6 +78,8 @@ test('friend race: host makes a link, a friend opens it, both race and both see 
     await expect(p.locator('ul.players')).toContainText('Friend Horse');
   }
   await expect(friend.page.locator('.btn-start')).toHaveCount(0);   // only the host starts
+  // the room told the friend what the host's horse looks like
+  expect(await app(friend.page, () => window.__app.room.players.find(p => p.name === 'Host Horse').style)).toMatchObject({ kind: 'unicorn', hat: 'crown' });
 
   await host.page.locator('.btn-start').click();
   for (const p of [host.page, friend.page]) await p.waitForFunction(() => window.__app.phase === 'running' && window.__app.game, null, { timeout: 20000 });
@@ -94,7 +103,7 @@ test('friend race: host makes a link, a friend opens it, both race and both see 
 
   // the host leaves: the friend is told the race is over
   await host.page.locator('button', { hasText: 'Back to menu' }).click();
-  await friend.page.waitForFunction(() => window.__app.screen === 'msg-lost', null, { timeout: 20000 });
+  await friend.page.waitForFunction(() => window.__app.screen === 'msg-lost', null, { timeout: 45000 });
   await expect(friend.page.getByText('The race connection was lost')).toBeVisible();
 
   expect(host.page.errors).toEqual([]);

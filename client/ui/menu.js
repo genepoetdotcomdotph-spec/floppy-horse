@@ -1,6 +1,6 @@
 import { GAS } from '../platform.js';
 // Home page, nickname box, practice setup, join-by-link and message screens.
-import { h, DIFF_LABEL, DIFF_HINT, getBest, getNick } from './dom.js';
+import { h, DIFF_LABEL, DIFF_HINT, getBest, getNick, setNick } from './dom.js';
 import { checkNickname } from '../../shared/names.js';
 import { DIFFICULTIES } from '../../shared/protocol.js';
 
@@ -18,7 +18,7 @@ function nickBox(onChange) {
   return { el: h('div.nick-wrap', {}, h('label.nick-label', {}, '🏇 Nickname'), input, note), check, input };
 }
 
-export function menuScreen({ online = true, friends = online, onQuick, onFriends, onPractice, onBoard }) {
+export function menuScreen({ online = true, friends = online, onQuick, onFriends, onPractice, onBoard, onStable }) {
   const nick = nickBox();
   const need = (fn) => () => { const r = nick.check(); if (!r.ok) { nick.input.focus(); nick.input.classList.add('shake'); setTimeout(() => nick.input.classList.remove('shake'), 400); return; } fn(r.name); };
   const bests = DIFFICULTIES.map(d => getBest(d)).filter(Boolean);
@@ -32,6 +32,7 @@ export function menuScreen({ online = true, friends = online, onQuick, onFriends
         friends ? h('button.btn.btn-friends', { type: 'button', onclick: need(onFriends) }, h('span.ic', {}, '🔗'), h('span', {}, 'Race with friends', h('small', {}, 'Get a link to share'))) : null,
         h('button.btn.btn-practice', { type: 'button', onclick: () => onPractice(nick.check().ok ? nick.check().name : 'You') }, h('span.ic', {}, '🎯'), h('span', {}, 'Practice', h('small', {}, 'Just you & computer horses'))),
         h('button.btn.btn-board', { type: 'button', onclick: onBoard }, h('span.ic', {}, '🏆'), h('span', {}, 'Leaderboard', h('small', {}, 'Fastest typists today'))),
+        onStable ? h('button.btn.btn-stable', { type: 'button', onclick: () => { if (nick.check().ok) setNick(nick.check().name); onStable(); } }, h('span.ic', {}, '🦄'), h('span', {}, 'The Stable', h('small', {}, 'Pegasus, unicorn, hats & more'))) : null,
       ),
       bests.length ? h('div.pb-strip', {}, 'Your bests: ', ...DIFFICULTIES.filter(d => getBest(d)).map(d => h('span.pb-chip', {}, `${DIFF_LABEL[d]} ${Math.round(getBest(d).wpm)} WPM`))) : null,
     ));
